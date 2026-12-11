@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, X, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Loader2, Search } from 'lucide-react';
+import { Pagination } from '@/components/Pagination';
 import type { Subject } from '@/lib/types';
 
 const GRADES = [6, 7, 8, 9, 10, 11, 12, 13];
@@ -12,15 +13,35 @@ export default function SubjectsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [showEdit, setShowEdit] = useState<Subject | null>(null);
   const [filterGrade, setFilterGrade] = useState<number | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [total, setTotal] = useState(0);
 
   const fetchSubjects = async () => {
     setLoading(true);
-    const res = await fetch('/api/subjects');
-    if (res.ok) setSubjects(await res.json());
+    const params = new URLSearchParams();
+    params.set('page', String(page));
+    params.set('pageSize', String(pageSize));
+    if (searchTerm) params.set('search', searchTerm);
+    if (filterGrade) params.set('grade', String(filterGrade));
+
+    const res = await fetch(`/api/subjects?${params}`);
+    if (res.ok) {
+      const result = await res.json();
+      if (result.data) {
+        setSubjects(result.data);
+        setTotal(result.total);
+      } else {
+        setSubjects(Array.isArray(result) ? result : []);
+        setTotal(Array.isArray(result) ? result.length : 0);
+      }
+    }
     setLoading(false);
   };
 
-  useEffect(() => { fetchSubjects(); }, []);
+  useEffect(() => { fetchSubjects(); }, [page, pageSize, filterGrade, searchTerm]);
+  useEffect(() => { setPage(1); }, [filterGrade, searchTerm]);
 
   // Create
   const [form, setForm] = useState({ name: '', code: '', section: 'Junior Secondary', grades: [] as number[] });
@@ -95,20 +116,32 @@ export default function SubjectsPage() {
     return grades.includes(grade) ? grades.filter(g => g !== grade) : [...grades, grade].sort((a, b) => a - b);
   };
 
-  const filtered = filterGrade
-    ? subjects.filter(s => s.grades?.includes(filterGrade))
-    : subjects;
+  const filtered = subjects; // Filtering is now server-side
 
   return (
     <main className="p-4 lg:p-8">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-3">
         <div>
           <h2 className="text-xl lg:text-2xl font-bold text-slate-900">Subjects Management</h2>
-          <p className="text-sm text-slate-500 mt-1">{subjects.length} subjects configured</p>
+          <p className="text-sm text-slate-500 mt-1">{total} subjects total</p>
         </div>
         <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
           <Plus size={15} /> Add Subject
         </button>
+      </div>
+
+      {/* Search */}
+      <div className="mb-4">
+        <div className="relative max-w-xs">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={e => setSearchTerm(e.target.value)}
+            placeholder="Search subjects..."
+            className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+          />
+        </div>
       </div>
 
       {/* Grade filter */}
@@ -170,6 +203,14 @@ export default function SubjectsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={s => { setPageSize(s); setPage(1); }}
+        />
       </div>
 
       {/* Create Modal */}

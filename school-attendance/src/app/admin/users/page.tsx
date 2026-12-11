@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { Plus, Upload, Key, Pencil, Download, X, PowerOff, Trash2, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Plus, Upload, Key, Pencil, Download, X, PowerOff, Trash2, Eye, EyeOff, Loader2, Search } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import type { Profile, BulkUploadRow } from '@/lib/types';
+import { Pagination } from '@/components/Pagination';
 
 interface RefCheckResult {
   active_sessions: number;
@@ -20,14 +21,41 @@ interface SubjectDef {
 const ALL_GRADES = [6, 7, 8, 9, 10, 11, 12, 13];
 
 export default function UsersPage() {
-  const [users, setUsers] = useState<Profile[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Active tab
+  const [activeTab, setActiveTab] = useState<'teachers' | 'admins'>('teachers');
+
+  // ── Teachers tab state ──
+  const [tUsers, setTUsers] = useState<Profile[]>([]);
+  const [tLoading, setTLoading] = useState(true);
+  const [tPage, setTPage] = useState(1);
+  const [tPageSize, setTPageSize] = useState(10);
+  const [tTotal, setTTotal] = useState(0);
+  const [tSearch, setTSearch] = useState('');
+  const [tShowDeleted, setTShowDeleted] = useState(false);
+
+  // ── Admins & Principals tab state ──
+  const [aUsers, setAUsers] = useState<Profile[]>([]);
+  const [aLoading, setALoading] = useState(true);
+  const [aPage, setAPage] = useState(1);
+  const [aPageSize, setAPageSize] = useState(10);
+  const [aTotal, setATotal] = useState(0);
+  const [aSearch, setASearch] = useState('');
+  const [aShowDeleted, setAShowDeleted] = useState(false);
+
+  // ── Shared state ──
+  const [allSubjects, setAllSubjects] = useState<SubjectDef[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Modals
   const [showCreate, setShowCreate] = useState(false);
   const [showBulk, setShowBulk] = useState(false);
   const [showEdit, setShowEdit] = useState<Profile | null>(null);
   const [showResetPw, setShowResetPw] = useState<Profile | null>(null);
-  const [showDeleted, setShowDeleted] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Admin create/edit modals
+  const [showAdminCreate, setShowAdminCreate] = useState(false);
+  const [showAdminEdit, setShowAdminEdit] = useState<Profile | null>(null);
 
   // Disable/Delete confirmation modal state
   const [confirmAction, setConfirmAction] = useState<{ type: 'disable' | 'enable' | 'delete'; user: Profile } | null>(null);
@@ -40,35 +68,92 @@ export default function UsersPage() {
   const [bulkErrors, setBulkErrors] = useState<string[]>([]);
   const [bulkResults, setBulkResults] = useState<{ username: string; success: boolean; error?: string }[]>([]);
 
-  // All subjects from API
-  const [allSubjects, setAllSubjects] = useState<SubjectDef[]>([]);
-
-  // isSaving guard for all form submissions
-  const [isSaving, setIsSaving] = useState(false);
-
-  // Create form - grade/subject cascade state
+  // Create teacher form - grade/subject cascade state
   const [createSelectedGrades, setCreateSelectedGrades] = useState<number[]>([]);
   const [createSelectedSubjects, setCreateSelectedSubjects] = useState<string[]>([]);
   const [createApprovedClasses, setCreateApprovedClasses] = useState('');
 
-  // Edit form - grade/subject cascade state
+  // Edit teacher form - grade/subject cascade state
   const [editSelectedGrades, setEditSelectedGrades] = useState<number[]>([]);
   const [editSelectedSubjects, setEditSelectedSubjects] = useState<string[]>([]);
   const [editApprovedClasses, setEditApprovedClasses] = useState('');
 
-  const fetchUsers = async () => {
-    setLoading(true);
-    const res = await fetch('/api/admin/users');
-    if (res.ok) setUsers(await res.json());
-    setLoading(false);
-  };
+  // Teacher create form
+  const [form, setForm] = useState({
+    staff_id: '', title: 'Mr.', full_name: '', username: '', password: '',
+    subjects: '', approved_classes: '', phone: '', role: 'teacher',
+  });
+
+  // Teacher edit form
+  const [editForm, setEditForm] = useState({ title: 'Mr.', full_name: '', role: 'teacher', subjects: '', approved_classes: '', phone: '' });
+
+  // Admin create form
+  const [adminForm, setAdminForm] = useState({
+    title: 'Mr.', full_name: '', username: '', password: '', role: 'admin',
+  });
+
+  // Admin edit form
+  const [adminEditForm, setAdminEditForm] = useState({
+    title: 'Mr.', full_name: '', username: '', role: 'admin',
+  });
+
+  // Reset password
+  const [newPw, setNewPw] = useState('');
+
+  // ── Fetch teachers ──
+  const fetchTeachers = useCallback(async () => {
+    setTLoading(true);
+    try {
+      const params = new URLSearchParams({
+        role: 'teacher',
+        page: String(tPage),
+        pageSize: String(tPageSize),
+        showDeleted: String(tShowDeleted),
+      });
+      if (tSearch.trim()) params.set('search', tSearch.trim());
+      const res = await fetch(`/api/admin/users?${params}`);
+      if (res.ok) {
+        const result = await res.json();
+        setTUsers(result.data);
+        setTTotal(result.total);
+      }
+    } finally {
+      setTLoading(false);
+    }
+  }, [tPage, tPageSize, tShowDeleted, tSearch]);
+
+  // ── Fetch admins & principals ──
+  const fetchAdmins = useCallback(async () => {
+    setALoading(true);
+    try {
+      const params = new URLSearchParams({
+        role: 'admin',
+        page: String(aPage),
+        pageSize: String(aPageSize),
+        showDeleted: String(aShowDeleted),
+      });
+      if (aSearch.trim()) params.set('search', aSearch.trim());
+      const res = await fetch(`/api/admin/users?${params}`);
+      if (res.ok) {
+        const result = await res.json();
+        setAUsers(result.data);
+        setATotal(result.total);
+      }
+    } finally {
+      setALoading(false);
+    }
+  }, [aPage, aPageSize, aShowDeleted, aSearch]);
+
+  useEffect(() => { fetchTeachers(); }, [fetchTeachers]);
+  useEffect(() => { fetchAdmins(); }, [fetchAdmins]);
 
   useEffect(() => {
-    fetchUsers();
     fetch('/api/subjects').then(r => r.json()).then(setAllSubjects);
   }, []);
 
-  const filteredUsers = showDeleted ? users : users.filter(u => !u.is_deleted);
+  // Reset page to 1 when search or showDeleted changes
+  useEffect(() => { setTPage(1); }, [tSearch, tShowDeleted]);
+  useEffect(() => { setAPage(1); }, [aSearch, aShowDeleted]);
 
   // Helper: get subjects filtered by selected grades
   const getFilteredSubjects = (selectedGrades: number[]) => {
@@ -88,12 +173,7 @@ export default function UsersPage() {
     return Array.from(grades).sort((a, b) => a - b);
   };
 
-  // Create user
-  const [form, setForm] = useState({
-    staff_id: '', title: 'Mr.', full_name: '', username: '', password: '',
-    subjects: '', approved_classes: '', phone: '', role: 'teacher',
-  });
-
+  // ── Create teacher ──
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
@@ -114,7 +194,7 @@ export default function UsersPage() {
         setCreateSelectedGrades([]);
         setCreateSelectedSubjects([]);
         setCreateApprovedClasses('');
-        fetchUsers();
+        fetchTeachers();
       } else {
         const data = await res.json();
         alert(data.error);
@@ -124,20 +204,19 @@ export default function UsersPage() {
     }
   };
 
-  // Edit user
-  const [editForm, setEditForm] = useState({ subjects: '', approved_classes: '', phone: '' });
-
+  // ── Edit teacher ──
   useEffect(() => {
     if (showEdit) {
       setEditForm({
+        title: showEdit.title || 'Mr.',
+        full_name: showEdit.full_name,
+        role: showEdit.role,
         subjects: showEdit.subjects.join(', '),
         approved_classes: showEdit.approved_classes.join(', '),
         phone: showEdit.phone,
       });
-      // Pre-populate edit cascade states
       setEditSelectedSubjects([...showEdit.subjects]);
       setEditApprovedClasses(showEdit.approved_classes.join(', '));
-      // Infer grades from existing subjects once allSubjects are loaded
       const inferred = inferGradesFromSubjects(showEdit.subjects);
       setEditSelectedGrades(inferred);
     }
@@ -146,7 +225,90 @@ export default function UsersPage() {
 
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!showEdit) return;
+    if (!showEdit || !editForm.full_name.trim()) return;
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const roleChanged = editForm.role !== showEdit.role;
+      const payload: Record<string, unknown> = {
+        user_id: showEdit.id,
+        title: editForm.title,
+        full_name: editForm.full_name,
+        role: editForm.role,
+        phone: editForm.phone,
+      };
+      // Only send subjects/grades for teacher role
+      if (editForm.role === 'teacher') {
+        payload.subjects = editSelectedSubjects;
+        payload.approved_classes = [];
+      } else {
+        // Changing to admin/principal - clear teacher fields
+        payload.subjects = [];
+        payload.approved_classes = [];
+      }
+      await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      setShowEdit(null);
+      // Refresh both tabs if role changed
+      fetchTeachers();
+      if (roleChanged) fetchAdmins();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // ── Create admin/principal ──
+  const handleAdminCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: adminForm.title,
+          full_name: adminForm.full_name,
+          username: adminForm.username,
+          password: adminForm.password,
+          role: adminForm.role,
+          staff_id: '',
+          subjects: [],
+          approved_classes: [],
+          phone: '',
+        }),
+      });
+      if (res.ok) {
+        setShowAdminCreate(false);
+        setAdminForm({ title: 'Mr.', full_name: '', username: '', password: '', role: 'admin' });
+        fetchAdmins();
+      } else {
+        const data = await res.json();
+        alert(data.error);
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // ── Edit admin/principal ──
+  useEffect(() => {
+    if (showAdminEdit) {
+      setAdminEditForm({
+        title: showAdminEdit.title || 'Mr.',
+        full_name: showAdminEdit.full_name,
+        username: showAdminEdit.username,
+        role: showAdminEdit.role,
+      });
+    }
+  }, [showAdminEdit]);
+
+  const handleAdminEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!showAdminEdit) return;
     if (isSaving) return;
     setIsSaving(true);
     try {
@@ -154,22 +316,24 @@ export default function UsersPage() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          user_id: showEdit.id,
-          subjects: editSelectedSubjects,
+          user_id: showAdminEdit.id,
+          title: adminEditForm.title,
+          full_name: adminEditForm.full_name,
+          username: adminEditForm.username,
+          role: adminEditForm.role,
+          subjects: [],
           approved_classes: [],
-          phone: editForm.phone,
+          phone: '',
         }),
       });
-      setShowEdit(null);
-      fetchUsers();
+      setShowAdminEdit(null);
+      fetchAdmins();
     } finally {
       setIsSaving(false);
     }
   };
 
-  // Reset password
-  const [newPw, setNewPw] = useState('');
-
+  // ── Reset password ──
   const handleResetPw = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!showResetPw) return;
@@ -193,7 +357,7 @@ export default function UsersPage() {
     }
   };
 
-  // Disable / Enable / Delete handlers
+  // ── Disable / Enable / Delete handlers ──
   const openConfirmAction = async (type: 'disable' | 'enable' | 'delete', user: Profile) => {
     setConfirmAction({ type, user });
     setRefData(null);
@@ -244,11 +408,12 @@ export default function UsersPage() {
       setActionLoading(false);
       setConfirmAction(null);
       setRefData(null);
-      fetchUsers();
+      fetchTeachers();
+      fetchAdmins();
     }
   };
 
-  // Bulk upload
+  // ── Bulk upload (teachers only) ──
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -283,7 +448,7 @@ export default function UsersPage() {
       });
       const data = await res.json();
       setBulkResults(data.results || []);
-      fetchUsers();
+      fetchTeachers();
     } finally {
       setIsSaving(false);
     }
@@ -307,7 +472,6 @@ export default function UsersPage() {
       newGrades = [...selectedGrades, grade].sort((a, b) => a - b);
     }
     setSelectedGrades(newGrades);
-    // Remove subjects that no longer match the new grade selection
     const validSubjects = allSubjects.filter(s => s.grades.some(g => newGrades.includes(g))).map(s => s.name);
     setSelectedSubjects(selectedSubjects.filter(s => validSubjects.includes(s)));
   };
@@ -385,131 +549,292 @@ export default function UsersPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-3">
         <div>
           <h2 className="text-xl lg:text-2xl font-bold text-slate-900">User Management</h2>
-          <p className="text-sm text-slate-500 mt-1">{filteredUsers.length} users shown{showDeleted ? ` (${users.length} total)` : ''}</p>
-        </div>
-        <div className="flex gap-2 flex-wrap items-center">
-          <button
-            onClick={() => setShowDeleted(!showDeleted)}
-            className={`flex items-center gap-1.5 px-4 py-2 text-sm rounded-lg transition-colors ${showDeleted ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
-          >
-            {showDeleted ? <EyeOff size={15} /> : <Eye size={15} />}
-            {showDeleted ? 'Hide Deleted' : 'Show Deleted'}
-          </button>
-          <button onClick={downloadTemplate} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">
-            <Download size={15} /> Template
-          </button>
-          <label className="flex items-center gap-1.5 px-4 py-2 text-sm bg-amber-100 text-amber-800 rounded-lg hover:bg-amber-200 cursor-pointer transition-colors">
-            <Upload size={15} /> Bulk Upload
-            <input ref={fileInputRef} type="file" accept=".xlsx,.csv" onChange={handleFileUpload} className="hidden" />
-          </label>
-          <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
-            <Plus size={15} /> Add User
-          </button>
+          <p className="text-sm text-slate-500 mt-1">
+            {activeTab === 'teachers' ? `${tTotal} teachers found` : `${aTotal} admins & principals found`}
+          </p>
         </div>
       </div>
 
-      {/* Users Table */}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200">
-              <tr>
-                <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Staff ID</th>
-                <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Name</th>
-                <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Username</th>
-                <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Role / Status</th>
-                <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Subjects</th>
-                <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Grades</th>
-                <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Phone</th>
-                <th className="px-4 lg:px-6 py-3 text-right font-semibold text-slate-600 text-xs uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr><td colSpan={8} className="px-6 py-12 text-center text-slate-400">Loading...</td></tr>
-              ) : filteredUsers.length === 0 ? (
-                <tr><td colSpan={8} className="px-6 py-12 text-center text-slate-400">No users yet. Click &quot;Add User&quot; to create one.</td></tr>
-              ) : filteredUsers.map((u) => (
-                <tr key={u.id} className={`hover:bg-slate-50 transition-colors ${u.is_deleted ? 'opacity-50' : !u.is_active ? 'bg-slate-50/50' : ''}`}>
-                  <td className="px-4 lg:px-6 py-3 font-mono text-xs text-slate-700">{u.staff_id}</td>
-                  <td className="px-4 lg:px-6 py-3 font-medium text-slate-900">{u.title ? `${u.title} ` : ''}{u.full_name}</td>
-                  <td className="px-4 lg:px-6 py-3 text-slate-500">{u.username}</td>
-                  <td className="px-4 lg:px-6 py-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${u.role === 'principal' ? 'bg-purple-100 text-purple-700' : u.role === 'admin' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'}`}>
-                        {u.role}
-                      </span>
-                      {u.is_deleted ? (
-                        <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-red-100 text-red-700">
-                          Deleted
-                        </span>
-                      ) : u.is_active ? (
-                        <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-green-100 text-green-700">
-                          Active
-                        </span>
-                      ) : (
-                        <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-orange-100 text-orange-700">
-                          Disabled
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 lg:px-6 py-3 text-xs text-slate-500 max-w-[200px]">
-                    <div className="flex flex-wrap gap-1">
-                      {u.subjects.map(s => (
-                        <span key={s} className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">{s}</span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-4 lg:px-6 py-3 text-xs text-slate-500 max-w-[200px]">
-                    <div className="flex flex-wrap gap-1">
-                      {(() => {
-                        const grades = new Set<number>();
-                        u.subjects.forEach(subj => {
-                          const s = allSubjects.find(as => as.name === subj);
-                          s?.grades.forEach(g => grades.add(g));
-                        });
-                        return Array.from(grades).sort((a, b) => a - b).map(g => (
-                          <span key={g} className="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded">{g}</span>
-                        ));
-                      })()}
-                    </div>
-                  </td>
-                  <td className="px-4 lg:px-6 py-3 text-xs text-slate-500">{u.phone}</td>
-                  <td className="px-4 lg:px-6 py-3">
-                    <div className="flex gap-1 justify-end">
-                      {!u.is_deleted && (
-                        <>
-                          <button onClick={() => setShowEdit(u)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors" title="Edit">
-                            <Pencil size={15} />
-                          </button>
-                          <button onClick={() => setShowResetPw(u)} className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors" title="Reset Password">
-                            <Key size={15} />
-                          </button>
-                          <button
-                            onClick={() => openConfirmAction(u.is_active ? 'disable' : 'enable', u)}
-                            className={`p-1.5 rounded transition-colors ${u.is_active ? 'text-slate-400 hover:text-orange-600 hover:bg-orange-50' : 'text-orange-400 hover:text-green-600 hover:bg-green-50'}`}
-                            title={u.is_active ? 'Disable User' : 'Enable User'}
-                          >
-                            <PowerOff size={15} />
-                          </button>
-                          <button
-                            onClick={() => openConfirmAction('delete', u)}
-                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                            title="Delete User"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {/* Tab Bar */}
+      <div className="flex gap-2 mb-6">
+        <button
+          onClick={() => setActiveTab('teachers')}
+          className={`px-5 py-2 text-sm font-medium rounded-full transition-colors ${
+            activeTab === 'teachers'
+              ? 'bg-blue-600 text-white'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          Teachers
+        </button>
+        <button
+          onClick={() => setActiveTab('admins')}
+          className={`px-5 py-2 text-sm font-medium rounded-full transition-colors ${
+            activeTab === 'admins'
+              ? 'bg-blue-600 text-white'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          Admins &amp; Principals
+        </button>
       </div>
+
+      {/* ════════════════════════════════════════════════════════════════════
+          TEACHERS TAB
+         ════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'teachers' && (
+        <>
+          {/* Toolbar */}
+          <div className="flex flex-wrap gap-2 items-center mb-4">
+            <div className="relative">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search teachers..."
+                value={tSearch}
+                onChange={e => setTSearch(e.target.value)}
+                className="pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none w-48"
+              />
+            </div>
+            <button
+              onClick={() => setTShowDeleted(!tShowDeleted)}
+              className={`flex items-center gap-1.5 px-4 py-2 text-sm rounded-lg transition-colors ${tShowDeleted ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+            >
+              {tShowDeleted ? <EyeOff size={15} /> : <Eye size={15} />}
+              {tShowDeleted ? 'Hide Deleted' : 'Show Deleted'}
+            </button>
+            <button onClick={downloadTemplate} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">
+              <Download size={15} /> Template
+            </button>
+            <label className="flex items-center gap-1.5 px-4 py-2 text-sm bg-amber-100 text-amber-800 rounded-lg hover:bg-amber-200 cursor-pointer transition-colors">
+              <Upload size={15} /> Bulk Upload
+              <input ref={fileInputRef} type="file" accept=".xlsx,.csv" onChange={handleFileUpload} className="hidden" />
+            </label>
+            <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+              <Plus size={15} /> Add Teacher
+            </button>
+          </div>
+
+          {/* Teachers Table */}
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Staff ID</th>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Name</th>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Username</th>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Role / Status</th>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Subjects</th>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Grades</th>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Phone</th>
+                    <th className="px-4 lg:px-6 py-3 text-right font-semibold text-slate-600 text-xs uppercase tracking-wider">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {tLoading ? (
+                    <tr><td colSpan={8} className="px-6 py-12 text-center text-slate-400">Loading...</td></tr>
+                  ) : tUsers.length === 0 ? (
+                    <tr><td colSpan={8} className="px-6 py-12 text-center text-slate-400">No teachers yet. Click &quot;Add Teacher&quot; to create one.</td></tr>
+                  ) : tUsers.map((u) => (
+                    <tr key={u.id} className={`hover:bg-slate-50 transition-colors ${u.is_deleted ? 'opacity-50' : !u.is_active ? 'bg-slate-50/50' : ''}`}>
+                      <td className="px-4 lg:px-6 py-3 font-mono text-xs text-slate-700">{u.staff_id}</td>
+                      <td className="px-4 lg:px-6 py-3 font-medium text-slate-900">{u.title ? `${u.title} ` : ''}{u.full_name}</td>
+                      <td className="px-4 lg:px-6 py-3 text-slate-500">{u.username}</td>
+                      <td className="px-4 lg:px-6 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-blue-100 text-blue-700">
+                            {u.role}
+                          </span>
+                          {u.is_deleted ? (
+                            <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-red-100 text-red-700">Deleted</span>
+                          ) : u.is_active ? (
+                            <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-green-100 text-green-700">Active</span>
+                          ) : (
+                            <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-orange-100 text-orange-700">Disabled</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 lg:px-6 py-3 text-xs text-slate-500 max-w-[200px]">
+                        <div className="flex flex-wrap gap-1">
+                          {u.subjects.map(s => (
+                            <span key={s} className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">{s}</span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-4 lg:px-6 py-3 text-xs text-slate-500 max-w-[200px]">
+                        <div className="flex flex-wrap gap-1">
+                          {(() => {
+                            const grades = new Set<number>();
+                            u.subjects.forEach(subj => {
+                              const s = allSubjects.find(as => as.name === subj);
+                              s?.grades.forEach(g => grades.add(g));
+                            });
+                            return Array.from(grades).sort((a, b) => a - b).map(g => (
+                              <span key={g} className="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded">{g}</span>
+                            ));
+                          })()}
+                        </div>
+                      </td>
+                      <td className="px-4 lg:px-6 py-3 text-xs text-slate-500">{u.phone}</td>
+                      <td className="px-4 lg:px-6 py-3">
+                        <div className="flex gap-1 justify-end">
+                          {!u.is_deleted && (
+                            <>
+                              <button onClick={() => setShowEdit(u)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors" title="Edit">
+                                <Pencil size={15} />
+                              </button>
+                              <button onClick={() => setShowResetPw(u)} className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors" title="Reset Password">
+                                <Key size={15} />
+                              </button>
+                              <button
+                                onClick={() => openConfirmAction(u.is_active ? 'disable' : 'enable', u)}
+                                className={`p-1.5 rounded transition-colors ${u.is_active ? 'text-slate-400 hover:text-orange-600 hover:bg-orange-50' : 'text-orange-400 hover:text-green-600 hover:bg-green-50'}`}
+                                title={u.is_active ? 'Disable User' : 'Enable User'}
+                              >
+                                <PowerOff size={15} />
+                              </button>
+                              <button
+                                onClick={() => openConfirmAction('delete', u)}
+                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                                title="Delete User"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={tPage}
+              pageSize={tPageSize}
+              total={tTotal}
+              loading={tLoading}
+              onPageChange={setTPage}
+              onPageSizeChange={(size) => { setTPageSize(size); setTPage(1); }}
+            />
+          </div>
+        </>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════
+          ADMINS & PRINCIPALS TAB
+         ════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'admins' && (
+        <>
+          {/* Toolbar */}
+          <div className="flex flex-wrap gap-2 items-center mb-4">
+            <div className="relative">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search admins..."
+                value={aSearch}
+                onChange={e => setASearch(e.target.value)}
+                className="pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none w-48"
+              />
+            </div>
+            <button
+              onClick={() => setAShowDeleted(!aShowDeleted)}
+              className={`flex items-center gap-1.5 px-4 py-2 text-sm rounded-lg transition-colors ${aShowDeleted ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+            >
+              {aShowDeleted ? <EyeOff size={15} /> : <Eye size={15} />}
+              {aShowDeleted ? 'Hide Deleted' : 'Show Deleted'}
+            </button>
+            <button onClick={() => setShowAdminCreate(true)} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+              <Plus size={15} /> Add Admin
+            </button>
+          </div>
+
+          {/* Admins Table */}
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Name</th>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Username</th>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Role</th>
+                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Status</th>
+                    <th className="px-4 lg:px-6 py-3 text-right font-semibold text-slate-600 text-xs uppercase tracking-wider">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {aLoading ? (
+                    <tr><td colSpan={5} className="px-6 py-12 text-center text-slate-400">Loading...</td></tr>
+                  ) : aUsers.length === 0 ? (
+                    <tr><td colSpan={5} className="px-6 py-12 text-center text-slate-400">No admins or principals yet. Click &quot;Add Admin&quot; to create one.</td></tr>
+                  ) : aUsers.map((u) => (
+                    <tr key={u.id} className={`hover:bg-slate-50 transition-colors ${u.is_deleted ? 'opacity-50' : !u.is_active ? 'bg-slate-50/50' : ''}`}>
+                      <td className="px-4 lg:px-6 py-3 font-medium text-slate-900">{u.title ? `${u.title} ` : ''}{u.full_name}</td>
+                      <td className="px-4 lg:px-6 py-3 text-slate-500">{u.username}</td>
+                      <td className="px-4 lg:px-6 py-3">
+                        <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${u.role === 'principal' ? 'bg-purple-100 text-purple-700' : 'bg-red-100 text-red-700'}`}>
+                          {u.role}
+                        </span>
+                      </td>
+                      <td className="px-4 lg:px-6 py-3">
+                        {u.is_deleted ? (
+                          <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-red-100 text-red-700">Deleted</span>
+                        ) : u.is_active ? (
+                          <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-green-100 text-green-700">Active</span>
+                        ) : (
+                          <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-orange-100 text-orange-700">Disabled</span>
+                        )}
+                      </td>
+                      <td className="px-4 lg:px-6 py-3">
+                        <div className="flex gap-1 justify-end">
+                          {!u.is_deleted && (
+                            <>
+                              <button onClick={() => setShowAdminEdit(u)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors" title="Edit">
+                                <Pencil size={15} />
+                              </button>
+                              <button onClick={() => setShowResetPw(u)} className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors" title="Reset Password">
+                                <Key size={15} />
+                              </button>
+                              <button
+                                onClick={() => openConfirmAction(u.is_active ? 'disable' : 'enable', u)}
+                                className={`p-1.5 rounded transition-colors ${u.is_active ? 'text-slate-400 hover:text-orange-600 hover:bg-orange-50' : 'text-orange-400 hover:text-green-600 hover:bg-green-50'}`}
+                                title={u.is_active ? 'Disable User' : 'Enable User'}
+                              >
+                                <PowerOff size={15} />
+                              </button>
+                              <button
+                                onClick={() => openConfirmAction('delete', u)}
+                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                                title="Delete User"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={aPage}
+              pageSize={aPageSize}
+              total={aTotal}
+              loading={aLoading}
+              onPageChange={setAPage}
+              onPageSizeChange={(size) => { setAPageSize(size); setAPage(1); }}
+            />
+          </div>
+        </>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════
+          SHARED MODALS
+         ════════════════════════════════════════════════════════════════════ */}
 
       {/* Confirm Disable/Enable/Delete Modal */}
       {confirmAction && (
@@ -611,9 +936,9 @@ export default function UsersPage() {
         </Modal>
       )}
 
-      {/* Create User Modal */}
+      {/* Create Teacher Modal */}
       {showCreate && (
-        <Modal title="Create User" onClose={() => setShowCreate(false)}>
+        <Modal title="Create Teacher" onClose={() => setShowCreate(false)}>
           <form onSubmit={handleCreate} className="space-y-3">
             <Input label="Staff ID" value={form.staff_id} onChange={v => setForm({...form, staff_id: v})} required />
             <div>
@@ -640,8 +965,6 @@ export default function UsersPage() {
               <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
               <select value={form.role} onChange={e => setForm({...form, role: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
                 <option value="teacher">Teacher</option>
-                <option value="principal">Principal</option>
-                <option value="admin">Admin</option>
               </select>
             </div>
             <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
@@ -651,17 +974,108 @@ export default function UsersPage() {
         </Modal>
       )}
 
-      {/* Edit User Modal */}
+      {/* Edit Teacher Modal */}
       {showEdit && (
         <Modal title={`Edit - ${showEdit.full_name}`} onClose={() => setShowEdit(null)}>
           <form onSubmit={handleEdit} className="space-y-3">
-            <GradeSubjectPicker
-              selectedGrades={editSelectedGrades}
-              setSelectedGrades={setEditSelectedGrades}
-              selectedSubjects={editSelectedSubjects}
-              setSelectedSubjects={setEditSelectedSubjects}
-            />
-            <Input label="Phone" value={editForm.phone} onChange={v => setEditForm({...editForm, phone: v})} />
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Title</label>
+              <select value={editForm.title} onChange={e => setEditForm({...editForm, title: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="Mr.">Mr.</option>
+                <option value="Mrs.">Mrs.</option>
+                <option value="Miss">Miss</option>
+                <option value="Ms.">Ms.</option>
+                <option value="Rev.">Rev.</option>
+                <option value="Ven.">Ven.</option>
+                <option value="Dr.">Dr.</option>
+              </select>
+            </div>
+            <Input label="Full Name" value={editForm.full_name} onChange={v => setEditForm({...editForm, full_name: v.toUpperCase()})} required />
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+              <select value={editForm.role} onChange={e => setEditForm({...editForm, role: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="teacher">Teacher</option>
+                <option value="principal">Principal</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            {editForm.role === 'teacher' && (
+              <GradeSubjectPicker
+                selectedGrades={editSelectedGrades}
+                setSelectedGrades={setEditSelectedGrades}
+                selectedSubjects={editSelectedSubjects}
+                setSelectedSubjects={setEditSelectedSubjects}
+              />
+            )}
+            {editForm.role === 'teacher' && (
+              <Input label="Phone" value={editForm.phone} onChange={v => setEditForm({...editForm, phone: v})} />
+            )}
+            {editForm.role !== 'teacher' && editForm.role !== showEdit.role && (
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700">
+                Changing role to <strong>{editForm.role}</strong> will move this user to the Admins & Principals tab and clear their subject/grade assignments.
+              </div>
+            )}
+            <button type="submit" disabled={isSaving || !editForm.full_name.trim()} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+              {isSaving ? <><Loader2 size={16} className="animate-spin" /> Saving...</> : 'Save'}
+            </button>
+          </form>
+        </Modal>
+      )}
+
+      {/* Create Admin/Principal Modal */}
+      {showAdminCreate && (
+        <Modal title="Create Admin / Principal" onClose={() => setShowAdminCreate(false)}>
+          <form onSubmit={handleAdminCreate} className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Title</label>
+              <select value={adminForm.title} onChange={e => setAdminForm({...adminForm, title: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="Mr.">Mr.</option>
+                <option value="Mrs.">Mrs.</option>
+                <option value="Miss">Miss</option>
+                <option value="Ms.">Ms.</option>
+                <option value="Rev.">Rev.</option>
+              </select>
+            </div>
+            <Input label="Full Name" value={adminForm.full_name} onChange={v => setAdminForm({...adminForm, full_name: v.toUpperCase()})} required />
+            <Input label="Username" value={adminForm.username} onChange={v => setAdminForm({...adminForm, username: v})} required />
+            <Input label="Password" value={adminForm.password} onChange={v => setAdminForm({...adminForm, password: v})} type="password" required />
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+              <select value={adminForm.role} onChange={e => setAdminForm({...adminForm, role: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="admin">Admin</option>
+                <option value="principal">Principal</option>
+              </select>
+            </div>
+            <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+              {isSaving ? <><Loader2 size={16} className="animate-spin" /> Saving...</> : 'Create'}
+            </button>
+          </form>
+        </Modal>
+      )}
+
+      {/* Edit Admin/Principal Modal */}
+      {showAdminEdit && (
+        <Modal title={`Edit - ${showAdminEdit.full_name}`} onClose={() => setShowAdminEdit(null)}>
+          <form onSubmit={handleAdminEdit} className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Title</label>
+              <select value={adminEditForm.title} onChange={e => setAdminEditForm({...adminEditForm, title: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="Mr.">Mr.</option>
+                <option value="Mrs.">Mrs.</option>
+                <option value="Miss">Miss</option>
+                <option value="Ms.">Ms.</option>
+                <option value="Rev.">Rev.</option>
+              </select>
+            </div>
+            <Input label="Full Name" value={adminEditForm.full_name} onChange={v => setAdminEditForm({...adminEditForm, full_name: v.toUpperCase()})} required />
+            <Input label="Username" value={adminEditForm.username} onChange={v => setAdminEditForm({...adminEditForm, username: v})} required />
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+              <select value={adminEditForm.role} onChange={e => setAdminEditForm({...adminEditForm, role: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="admin">Admin</option>
+                <option value="principal">Principal</option>
+              </select>
+            </div>
             <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
               {isSaving ? <><Loader2 size={16} className="animate-spin" /> Saving...</> : 'Save'}
             </button>
@@ -669,7 +1083,7 @@ export default function UsersPage() {
         </Modal>
       )}
 
-      {/* Reset Password Modal */}
+      {/* Reset Password Modal (shared) */}
       {showResetPw && (
         <Modal title={`Reset Password - ${showResetPw.full_name}`} onClose={() => { setShowResetPw(null); setNewPw(''); }}>
           <form onSubmit={handleResetPw} className="space-y-3">
@@ -681,7 +1095,7 @@ export default function UsersPage() {
         </Modal>
       )}
 
-      {/* Bulk Upload Modal */}
+      {/* Bulk Upload Modal (teachers only) */}
       {showBulk && (
         <Modal title="Bulk Upload Preview" onClose={() => setShowBulk(false)} wide>
           {bulkErrors.length > 0 && (

@@ -26,6 +26,9 @@ export default function HistoryPage() {
   const { profile } = useProfile();
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pageLimit, setPageLimit] = useState(20);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -52,18 +55,16 @@ export default function HistoryPage() {
         });
       }
 
-      // Get remote items (today's completed)
+      // Get remote items
       if (navigator.onLine && profile) {
         try {
           const supabase = createClient();
-          const today = new Date().toISOString().split('T')[0];
           const { data } = await supabase
             .from('attendance_logs')
             .select('*, classrooms(display_name)')
             .eq('teacher_id', profile.id)
-            .gte('check_in_at', today)
             .order('check_in_at', { ascending: false })
-            .limit(50);
+            .limit(pageLimit + 1);
 
           if (data) {
             for (const log of data) {
@@ -90,11 +91,19 @@ export default function HistoryPage() {
       }
 
       history.sort((a, b) => new Date(b.check_in_at).getTime() - new Date(a.check_in_at).getTime());
-      setItems(history);
+      setHasMore(history.length > pageLimit);
+      setItems(history.slice(0, pageLimit));
       setLoading(false);
     }
     load();
-  }, [profile]);
+  }, [profile, pageLimit]);
+
+  const handleLoadMore = () => {
+    setLoadingMore(true);
+    setPageLimit(prev => prev + 20);
+  };
+
+  useEffect(() => { if (loadingMore) setLoadingMore(false); }, [items]);
 
   const todayStr = new Date().toISOString().split('T')[0];
   const todayItems = items.filter(i => i.check_in_at.startsWith(todayStr));
@@ -132,6 +141,15 @@ export default function HistoryPage() {
                   {olderItems.map(item => <HistoryCard key={item.id} item={item} />)}
                 </div>
               </div>
+            )}
+            {hasMore && (
+              <button
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="w-full py-3 mt-4 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-600 active:bg-slate-50 disabled:opacity-50"
+              >
+                {loadingMore ? 'Loading...' : 'Load More'}
+              </button>
             )}
           </>
         )}

@@ -1,13 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase
-    .from('subjects')
-    .select('*')
-    .order('name');
+  const url = new URL(request.url);
+  const page = parseInt(url.searchParams.get('page') || '0');
+  const pageSize = parseInt(url.searchParams.get('pageSize') || '0');
+  const search = url.searchParams.get('search') || '';
+  const gradeFilter = url.searchParams.get('grade');
 
+  let query = supabase.from('subjects').select('*', { count: 'exact' });
+
+  if (search) {
+    query = query.or(`name.ilike.%${search}%,code.ilike.%${search}%`);
+  }
+  if (gradeFilter) {
+    query = query.contains('grades', [parseInt(gradeFilter)]);
+  }
+
+  query = query.order('name');
+
+  // If page/pageSize provided, paginate; otherwise return all (for dropdowns/cache)
+  if (page > 0 && pageSize > 0) {
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+    query = query.range(from, to);
+    const { data, error, count } = await query;
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ data, total: count || 0, page, pageSize });
+  }
+
+  const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json(data);
 }
