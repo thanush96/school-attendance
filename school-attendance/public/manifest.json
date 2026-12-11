@@ -1,7 +1,7 @@
 {
-  "name": "School Attendance Tracker",
-  "short_name": "Attendance",
-  "description": "Offline-first teacher attendance tracking for Sri Lankan schools",
+  "name": "BT/Palchenai TMV - Teacher Attendance",
+  "short_name": "Palchenai TMV",
+  "description": "Teacher attendance tracking for BT/KK/Palchenai Tamil Maha Vidyalayam",
   "start_url": "/teacher",
   "display": "standalone",
   "background_color": "#f8fafc",

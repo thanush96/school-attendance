@@ -30,13 +30,11 @@ export function AdminNav() {
     <>
       {/* Desktop sidebar - hidden on mobile */}
       <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-60 bg-slate-900 text-white z-40 print:hidden">
-        <div className="flex items-center gap-3 px-5 py-5 border-b border-slate-700">
-          <div className="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center">
-            <GraduationCap size={20} />
-          </div>
-          <div>
-            <h1 className="font-bold text-sm">School Attendance</h1>
-            <p className="text-[11px] text-slate-400">Admin Dashboard</p>
+        <div className="flex items-center gap-3 px-4 py-4 border-b border-slate-700">
+          <img src="/school-logo.png" alt="School Logo" className="w-10 h-10 rounded-lg object-contain bg-white p-0.5" />
+          <div className="min-w-0">
+            <h1 className="font-bold text-xs leading-tight">BT/Palchenai TMV</h1>
+            <p className="text-[10px] text-slate-400">Teacher Attendance</p>
           </div>
         </div>
 
@@ -77,10 +75,8 @@ export function AdminNav() {
       {/* Mobile top bar - hidden on desktop */}
       <header className="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between print:hidden">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-            <GraduationCap size={16} className="text-white" />
-          </div>
-          <h1 className="font-bold text-slate-900">Admin</h1>
+          <img src="/school-logo.png" alt="Logo" className="w-8 h-8 rounded-lg object-contain" />
+          <h1 className="font-bold text-slate-900 text-sm">BT/Palchenai TMV</h1>
         </div>
         <div className="flex items-center gap-2">
           <SyncStatusPill />

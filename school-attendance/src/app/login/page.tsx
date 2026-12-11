@@ -41,7 +41,10 @@ function LoginForm() {
         return;
       }
 
-      // Cache profile in IndexedDB
+      // Clear stale data from previous user and cache new profile
+      await db.activeSessions.clear();
+      await db.syncQueue.where('synced').equals(1).delete(); // clear already-synced items
+      await db.profiles.clear();
       if (data.profile) {
         await db.profiles.put(data.profile);
       }
@@ -82,11 +85,9 @@ function LoginForm() {
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <LogIn className="text-white" size={28} />
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900">School Attendance</h1>
-          <p className="text-slate-500 mt-1">Sign in with your username</p>
+          <img src="/school-logo.png" alt="School Logo" className="w-20 h-20 mx-auto mb-4 object-contain" />
+          <h1 className="text-lg font-bold text-slate-900 leading-tight">BT/KK/Palchenai Tamil Maha Vidyalayam</h1>
+          <p className="text-xs text-slate-500 mt-1">Teacher Attendance System</p>
         </div>
 
         <form onSubmit={handleLogin} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
