@@ -8,11 +8,11 @@ import { db } from '@/lib/db';
 
 const navItems = [
   { href: '/admin/status', label: 'Live Status', shortLabel: 'Live', icon: Radio },
-  { href: '/admin/classrooms', label: 'Classrooms & QR', shortLabel: 'Rooms', icon: LayoutGrid },
-  { href: '/admin/subjects', label: 'Subjects', shortLabel: 'Subjects', icon: BookOpen },
-  { href: '/admin/timetable', label: 'Timetable', shortLabel: 'Table', icon: Calendar },
   { href: '/admin/users', label: 'User Management', shortLabel: 'Users', icon: Users },
+  { href: '/admin/subjects', label: 'Subjects', shortLabel: 'Subjects', icon: BookOpen },
+  { href: '/admin/classrooms', label: 'Classrooms & QR', shortLabel: 'Rooms', icon: LayoutGrid },
   { href: '/admin/logs', label: 'Attendance Logs', shortLabel: 'Logs', icon: FileText },
+  { href: '/admin/timetable', label: 'Timetable', shortLabel: 'Table', icon: Calendar },
 ];
 
 export function AdminNav() {

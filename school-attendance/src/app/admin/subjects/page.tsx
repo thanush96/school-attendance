@@ -23,7 +23,7 @@ export default function SubjectsPage() {
   useEffect(() => { fetchSubjects(); }, []);
 
   // Create
-  const [form, setForm] = useState({ name: '', code: '', section: 'Secondary', grades: [] as number[] });
+  const [form, setForm] = useState({ name: '', code: '', section: 'Junior Secondary', grades: [] as number[] });
   const [isSaving, setIsSaving] = useState(false);
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -181,7 +181,9 @@ export default function SubjectsPage() {
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Section</label>
               <select value={form.section} onChange={e => setForm({...form, section: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <option value="Secondary">Secondary</option>
+                <option value="Junior Secondary">Junior Secondary (Grades 6-9)</option>
+                <option value="Senior Secondary (O/L)">Senior Secondary O/L (Grades 10-11)</option>
+                <option value="Collegiate (A/L)">Collegiate A/L (Grades 12-13)</option>
               </select>
             </div>
             <div>
