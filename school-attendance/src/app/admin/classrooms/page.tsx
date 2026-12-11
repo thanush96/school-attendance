@@ -341,12 +341,12 @@ export default function ClassroomsPage() {
       )}
 
       {/* QR Print View */}
-      {showQR && <QRPrintSheet classrooms={selectedClassrooms.length > 0 ? selectedClassrooms : classrooms} teachers={teachers} onClose={() => setShowQR(false)} />}
+      {showQR && <QRPrintSheet classrooms={selectedClassrooms.length > 0 ? selectedClassrooms : classrooms} onClose={() => setShowQR(false)} />}
     </main>
   );
 }
 
-function QRPrintSheet({ classrooms, teachers, onClose }: { classrooms: Classroom[]; teachers: Profile[]; onClose: () => void }) {
+function QRPrintSheet({ classrooms, onClose }: { classrooms: Classroom[]; onClose: () => void }) {
   const [qrCodes, setQrCodes] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -354,17 +354,12 @@ function QRPrintSheet({ classrooms, teachers, onClose }: { classrooms: Classroom
       const codes: Record<string, string> = {};
       for (const c of classrooms) {
         const url = `${window.location.origin}/scan?room=${c.room_code}`;
-        codes[c.room_code] = await QRCode.toDataURL(url, { width: 400, margin: 2, errorCorrectionLevel: 'H' });
+        codes[c.room_code] = await QRCode.toDataURL(url, { width: 500, margin: 2, errorCorrectionLevel: 'H' });
       }
       setQrCodes(codes);
     }
     gen();
   }, [classrooms]);
-
-  const getTeacherName = (id: string | null) => {
-    if (!id) return null;
-    return teachers.find(t => t.id === id)?.full_name || null;
-  };
 
   return (
     <div className="fixed inset-0 z-50 bg-white overflow-y-auto">
@@ -376,32 +371,51 @@ function QRPrintSheet({ classrooms, teachers, onClose }: { classrooms: Classroom
         </div>
       </div>
       <div className="qr-print-pages">
-        {classrooms.map((c) => {
-          const teacherName = getTeacherName(c.assigned_teacher_id);
-          return (
-            <div key={c.id} className="qr-page flex flex-col items-center justify-center min-h-screen p-12 text-center" style={{ pageBreakAfter: 'always' }}>
-              <h1 className="text-3xl lg:text-4xl font-black text-slate-900 uppercase tracking-wide mb-2">
-                Grade {c.grade} - {c.section_or_stream}
-              </h1>
-              {c.primary_subject && (
-                <h2 className="text-xl lg:text-2xl font-semibold text-blue-700 mb-1">
-                  Subject: {c.primary_subject}
-                </h2>
-              )}
-              {teacherName && (
-                <h3 className="text-lg font-medium text-slate-600 mb-8">
-                  Teacher: {teacherName}
-                </h3>
-              )}
-              {!teacherName && !c.primary_subject && <div className="mb-8" />}
-              {qrCodes[c.room_code] && (
-                <img src={qrCodes[c.room_code]} alt={c.room_code} className="w-64 h-64 lg:w-80 lg:h-80 mx-auto" style={{ imageRendering: 'pixelated' }} />
-              )}
-              <p className="mt-6 text-2xl font-bold text-slate-800 font-mono tracking-widest">{c.room_code}</p>
-              <p className="mt-2 text-sm text-slate-400">{c.display_name}</p>
+        {classrooms.map((c) => (
+          <div key={c.id} className="qr-page flex flex-col items-center justify-between min-h-screen p-10 text-center" style={{ pageBreakAfter: 'always' }}>
+            {/* School Header */}
+            <div className="pt-4">
+              <h2 className="text-lg font-bold text-slate-800 tracking-wide uppercase">BT/KK/Palchenai Tamil Maha Vidyalayam</h2>
+              <div className="w-24 h-0.5 bg-slate-300 mx-auto mt-2" />
             </div>
-          );
-        })}
+
+            {/* Main Content */}
+            <div className="flex-1 flex flex-col items-center justify-center">
+              <h1 className="text-4xl lg:text-5xl font-black text-slate-900 uppercase tracking-wide mb-8">
+                {c.display_name}
+              </h1>
+              {qrCodes[c.room_code] && (
+                <img src={qrCodes[c.room_code]} alt={c.room_code} className="w-72 h-72 lg:w-96 lg:h-96 mx-auto" style={{ imageRendering: 'pixelated' }} />
+              )}
+            </div>
+
+            {/* Instructions Footer */}
+            <div className="pb-4 w-full max-w-md">
+              <div className="border-2 border-slate-800 rounded-xl overflow-hidden">
+                <div className="bg-slate-800 text-white px-4 py-2 text-center">
+                  <p className="text-sm font-bold tracking-wide uppercase">How to Mark Attendance</p>
+                </div>
+                <div className="p-4 space-y-3">
+                  <div className="flex gap-3 items-start">
+                    <div className="w-7 h-7 rounded-full bg-green-600 text-white flex items-center justify-center text-xs font-bold shrink-0">IN</div>
+                    <div className="text-left">
+                      <p className="text-sm font-semibold text-slate-800">Check In</p>
+                      <p className="text-xs text-slate-500 mt-0.5">Open App → Scan QR Code → Select Subject → Check In</p>
+                    </div>
+                  </div>
+                  <div className="border-t border-dashed border-slate-200" />
+                  <div className="flex gap-3 items-start">
+                    <div className="w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs font-bold shrink-0">OUT</div>
+                    <div className="text-left">
+                      <p className="text-sm font-semibold text-slate-800">Check Out</p>
+                      <p className="text-xs text-slate-500 mt-0.5">Tap Active Session on Home Screen → Add Note → Check Out</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
