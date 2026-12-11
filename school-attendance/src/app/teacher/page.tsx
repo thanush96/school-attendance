@@ -71,7 +71,7 @@ export default function TeacherHomePage() {
                 <User size={22} className="text-blue-600" />
               </div>
               <div>
-                <h1 className="font-bold text-slate-900">{profile?.full_name}</h1>
+                <h1 className="font-bold text-slate-900">{profile?.title ? `${profile.title} ` : ''}{profile?.full_name}</h1>
                 <p className="text-xs text-slate-500">Staff ID: {profile?.staff_id}</p>
               </div>
             </div>

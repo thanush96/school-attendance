@@ -3,6 +3,7 @@ import Dexie, { type EntityTable } from 'dexie';
 export interface CachedProfile {
   id: string;
   staff_id: string;
+  title: string;
   full_name: string;
   username: string;
   role: 'teacher' | 'principal' | 'admin';
