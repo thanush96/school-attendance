@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "School Attendance Tracker",
-  description: "Offline-first teacher attendance tracking for Sri Lankan schools",
+  title: "BT/Palchenai TMV - Teacher Attendance",
+  description: "Teacher attendance tracking for BT/KK/Palchenai Tamil Maha Vidyalayam",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Attendance",
+    title: "Palchenai TMV",
   },
 };
 

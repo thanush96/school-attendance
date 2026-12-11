@@ -34,8 +34,9 @@ export default function HistoryPage() {
     async function load() {
       const history: HistoryItem[] = [];
 
-      // Get local unsynced items
-      const localItems = await db.syncQueue.toArray();
+      // Get local unsynced items (filtered by current teacher)
+      const allLocalItems = await db.syncQueue.toArray();
+      const localItems = profile ? allLocalItems.filter(i => i.teacher_id === profile.id) : [];
       const classrooms = await db.classrooms.toArray();
       const getDisplayName = (code: string) => classrooms.find(c => c.room_code === code)?.display_name || code;
 

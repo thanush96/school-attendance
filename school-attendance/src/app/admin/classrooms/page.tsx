@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Printer, Pencil, Trash2, X, CheckSquare, Square, Loader2 } from 'lucide-react';
+import { Plus, Printer, Pencil, Trash2, X, CheckSquare, Square, Loader2, QrCode } from 'lucide-react';
 import type { Classroom, Profile, Subject } from '@/lib/types';
 import QRCode from 'qrcode';
 
@@ -168,66 +168,51 @@ export default function ClassroomsPage() {
           <h2 className="text-xl lg:text-2xl font-bold text-slate-900">Classrooms & QR Codes</h2>
           <p className="text-sm text-slate-500 mt-1">{classrooms.length} classrooms configured</p>
         </div>
-        <div className="flex gap-2 flex-wrap">
-          {selected.size > 0 && (
-            <button onClick={() => setShowQR(true)} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors">
-              <Printer size={15} /> Print {selected.size} QR
-            </button>
-          )}
-          <button onClick={() => { setSelected(new Set(classrooms.map(c => c.id))); setShowQR(true); }} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-purple-100 text-purple-800 rounded-lg hover:bg-purple-200 transition-colors">
-            <Printer size={15} /> Print All
-          </button>
-          <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
-            <Plus size={15} /> Add Classroom
-          </button>
-        </div>
-      </div>
-
-      {/* Grade filter */}
-      <div className="flex gap-1.5 mb-4 overflow-x-auto pb-2">
-        <button onClick={() => setSelectedGrade(null)}
-          className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${!selectedGrade ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-          All ({classrooms.length})
-        </button>
-        {GRADES.map(g => {
-          const count = classrooms.filter(c => c.grade === g).length;
-          return (
-            <button key={g} onClick={() => setSelectedGrade(g)}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${selectedGrade === g ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-              Grade {g} ({count})
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Select all */}
-      <div className="flex items-center gap-2 mb-3">
-        <button onClick={toggleSelectAll} className="flex items-center gap-1.5 text-sm text-slate-600 hover:text-blue-600">
-          {selected.size === filtered.length && filtered.length > 0 ? <CheckSquare size={16} /> : <Square size={16} />}
-          {selected.size > 0 ? `${selected.size} selected` : 'Select for printing'}
+        <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+          <Plus size={15} /> Add Classroom
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {loading ? (
-          <p className="text-slate-400 col-span-4 text-center py-8">Loading...</p>
+          <div className="col-span-4 flex items-center justify-center py-16">
+            <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="col-span-4 text-center py-16 text-slate-400">
+            <QrCode size={32} className="mx-auto mb-2 text-slate-300" />
+            <p className="text-sm">No classrooms found</p>
+          </div>
         ) : filtered.map((c) => (
-          <div key={c.id} className={`bg-white rounded-xl border p-4 transition-shadow hover:shadow-md ${selected.has(c.id) ? 'border-purple-400 ring-1 ring-purple-200' : 'border-slate-200'}`}>
-            <div className="flex items-start justify-between">
-              <button onClick={() => toggleSelect(c.id)} className="mr-2 mt-0.5 text-slate-400 hover:text-purple-600">
-                {selected.has(c.id) ? <CheckSquare size={18} className="text-purple-600" /> : <Square size={18} />}
-              </button>
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-slate-900">{c.display_name}</p>
-                <p className="text-xs text-slate-500 mt-0.5">Code: {c.room_code}</p>
-                {c.primary_subject && <p className="text-xs text-blue-600 mt-0.5">Subject: {c.primary_subject}</p>}
-                {c.assigned_teacher_id && (
-                  <p className="text-xs text-green-600 mt-0.5">Teacher: {getTeacherName(c.assigned_teacher_id)}</p>
-                )}
+          <div key={c.id} className="rounded-2xl border-2 border-slate-200 overflow-hidden transition-all hover:shadow-lg bg-white">
+            {/* Card Header */}
+            <div className="px-4 py-3 bg-blue-500">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-sm text-white">{c.display_name}</h3>
+                <span className="text-[10px] font-semibold text-white/70 uppercase tracking-wider font-mono">{c.room_code}</span>
               </div>
-              <div className="flex gap-1 ml-2">
-                <button onClick={() => setShowEdit(c)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded"><Pencil size={14} /></button>
-                <button onClick={() => handleDelete(c.id)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 size={14} /></button>
+            </div>
+
+            {/* Card Body */}
+            <div className="px-4 py-3">
+              <div className="flex items-center gap-2 text-xs text-slate-500 mb-3">
+                <span className="bg-slate-100 px-2 py-0.5 rounded-full">Grade {c.grade}</span>
+                {c.section_or_stream && <span className="bg-slate-100 px-2 py-0.5 rounded-full">{c.section_or_stream}</span>}
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                <div className="flex gap-1">
+                  <button onClick={() => setShowEdit(c)} className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                    <Pencil size={12} /> Edit
+                  </button>
+                  <button onClick={() => handleDelete(c.id)} className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                    <Trash2 size={12} /> Delete
+                  </button>
+                </div>
+                <button onClick={() => { setSelected(new Set([c.id])); setShowQR(true); }} className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-purple-600 hover:bg-purple-50 rounded-lg transition-colors font-medium">
+                  <QrCode size={12} /> QR
+                </button>
               </div>
             </div>
           </div>
@@ -341,7 +326,7 @@ export default function ClassroomsPage() {
       )}
 
       {/* QR Print View */}
-      {showQR && <QRPrintSheet classrooms={selectedClassrooms.length > 0 ? selectedClassrooms : classrooms} onClose={() => setShowQR(false)} />}
+      {showQR && <QRPrintSheet classrooms={selectedClassrooms} onClose={() => { setShowQR(false); setSelected(new Set()); }} />}
     </main>
   );
 }
@@ -374,7 +359,8 @@ function QRPrintSheet({ classrooms, onClose }: { classrooms: Classroom[]; onClos
         {classrooms.map((c) => (
           <div key={c.id} className="qr-page flex flex-col items-center justify-between min-h-screen p-10 text-center" style={{ pageBreakAfter: 'always' }}>
             {/* School Header */}
-            <div className="pt-4">
+            <div className="pt-4 flex flex-col items-center">
+              <img src="/school-logo.png" alt="School Logo" className="w-16 h-16 object-contain mb-2" />
               <h2 className="text-lg font-bold text-slate-800 tracking-wide uppercase">BT/KK/Palchenai Tamil Maha Vidyalayam</h2>
               <div className="w-24 h-0.5 bg-slate-300 mx-auto mt-2" />
             </div>

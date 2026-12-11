@@ -20,16 +20,18 @@ export default function TeacherHomePage() {
 
   useEffect(() => {
     const loadSessions = async () => {
-      const sessions = await db.activeSessions.toArray();
-      setActiveSessions(sessions);
+      const all = await db.activeSessions.toArray();
+      // Only show sessions belonging to the current teacher
+      const mine = profile ? all.filter(s => !s.teacher_id || s.teacher_id === profile.id) : all;
+      setActiveSessions(mine);
     };
     loadSessions();
     const interval = setInterval(() => {
       loadSessions();
-      setTick(t => t + 1); // force re-render for elapsed time
+      setTick(t => t + 1);
     }, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [profile]);
 
   const handleScan = (roomCode: string) => {
     const activeSession = activeSessions.find(s => s.room_code === roomCode);

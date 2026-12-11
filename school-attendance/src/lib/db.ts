@@ -71,6 +71,7 @@ export interface SyncQueueItem {
 
 export interface ActiveSession {
   id: string;
+  teacher_id: string;
   room_code: string;
   display_name: string;
   subject: string;

@@ -170,6 +170,7 @@ function ScanContent() {
     // Save active session
     await db.activeSessions.put({
       id,
+      teacher_id: profile.id,
       room_code: roomCode,
       display_name: classroom?.display_name || roomCode,
       subject: selectedSubject,
