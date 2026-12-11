@@ -626,7 +626,7 @@ export default function UsersPage() {
                 <option value="Rev.">Rev.</option>
               </select>
             </div>
-            <Input label="Full Name" value={form.full_name} onChange={v => setForm({...form, full_name: v})} required />
+            <Input label="Full Name" value={form.full_name} onChange={v => setForm({...form, full_name: v.toUpperCase()})} required />
             <Input label="Username" value={form.username} onChange={v => setForm({...form, username: v})} required />
             <Input label="Password" value={form.password} onChange={v => setForm({...form, password: v})} type="password" required />
             <GradeSubjectPicker
