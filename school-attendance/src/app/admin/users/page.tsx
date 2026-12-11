@@ -90,7 +90,7 @@ export default function UsersPage() {
 
   // Create user
   const [form, setForm] = useState({
-    staff_id: '', full_name: '', username: '', password: '',
+    staff_id: '', title: 'Mr.', full_name: '', username: '', password: '',
     subjects: '', approved_classes: '', phone: '', role: 'teacher',
   });
 
@@ -110,7 +110,7 @@ export default function UsersPage() {
       });
       if (res.ok) {
         setShowCreate(false);
-        setForm({ staff_id: '', full_name: '', username: '', password: '', subjects: '', approved_classes: '', phone: '', role: 'teacher' });
+        setForm({ staff_id: '', title: 'Mr.', full_name: '', username: '', password: '', subjects: '', approved_classes: '', phone: '', role: 'teacher' });
         setCreateSelectedGrades([]);
         setCreateSelectedSubjects([]);
         setCreateApprovedClasses('');
@@ -432,7 +432,7 @@ export default function UsersPage() {
               ) : filteredUsers.map((u) => (
                 <tr key={u.id} className={`hover:bg-slate-50 transition-colors ${u.is_deleted ? 'opacity-50' : !u.is_active ? 'bg-slate-50/50' : ''}`}>
                   <td className="px-4 lg:px-6 py-3 font-mono text-xs text-slate-700">{u.staff_id}</td>
-                  <td className="px-4 lg:px-6 py-3 font-medium text-slate-900">{u.full_name}</td>
+                  <td className="px-4 lg:px-6 py-3 font-medium text-slate-900">{u.title ? `${u.title} ` : ''}{u.full_name}</td>
                   <td className="px-4 lg:px-6 py-3 text-slate-500">{u.username}</td>
                   <td className="px-4 lg:px-6 py-3">
                     <div className="flex flex-wrap gap-1.5">
@@ -616,6 +616,16 @@ export default function UsersPage() {
         <Modal title="Create User" onClose={() => setShowCreate(false)}>
           <form onSubmit={handleCreate} className="space-y-3">
             <Input label="Staff ID" value={form.staff_id} onChange={v => setForm({...form, staff_id: v})} required />
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Title</label>
+              <select value={form.title} onChange={e => setForm({...form, title: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="Mr.">Mr.</option>
+                <option value="Mrs.">Mrs.</option>
+                <option value="Miss">Miss</option>
+                <option value="Ms.">Ms.</option>
+                <option value="Rev.">Rev.</option>
+              </select>
+            </div>
             <Input label="Full Name" value={form.full_name} onChange={v => setForm({...form, full_name: v})} required />
             <Input label="Username" value={form.username} onChange={v => setForm({...form, username: v})} required />
             <Input label="Password" value={form.password} onChange={v => setForm({...form, password: v})} type="password" required />

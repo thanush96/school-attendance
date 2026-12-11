@@ -1,6 +1,7 @@
 export interface Profile {
   id: string;
   staff_id: string;
+  title: string;
   full_name: string;
   username: string;
   role: 'teacher' | 'principal' | 'admin';
