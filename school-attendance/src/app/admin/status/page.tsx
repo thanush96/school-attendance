@@ -124,7 +124,20 @@ export default function LiveStatusPage() {
                   >
                     <div className="flex items-center justify-between">
                       <p className="font-semibold text-sm text-slate-900">{room.display_name}</p>
-                      <span className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-green-500 animate-pulse' : 'bg-red-400'}`} />
+                      {isActive ? (
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-green-700">
+                          <span className="relative flex h-3 w-3">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
+                            <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500" />
+                          </span>
+                          Active
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1.5 text-xs font-medium text-red-500">
+                          <span className="w-2.5 h-2.5 rounded-full bg-red-400" />
+                          Empty
+                        </span>
+                      )}
                     </div>
 
                     {isActive && log ? (
