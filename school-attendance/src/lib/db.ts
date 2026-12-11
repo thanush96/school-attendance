@@ -36,6 +36,14 @@ export interface CachedTimetableSlot {
   classroom_display_name?: string;
 }
 
+export interface CachedSubject {
+  id: string;
+  name: string;
+  code: string | null;
+  section: string;
+  grades: number[];
+}
+
 export interface CachedPeriod {
   id: string;
   period_number: number;
@@ -80,6 +88,7 @@ export interface CachedSession {
 const db = new Dexie('SchoolAttendance') as Dexie & {
   profiles: EntityTable<CachedProfile, 'id'>;
   classrooms: EntityTable<CachedClassroom, 'id'>;
+  subjects: EntityTable<CachedSubject, 'id'>;
   periods: EntityTable<CachedPeriod, 'id'>;
   timetableSlots: EntityTable<CachedTimetableSlot, 'id'>;
   syncQueue: EntityTable<SyncQueueItem, 'id'>;
@@ -99,6 +108,17 @@ db.version(1).stores({
 db.version(2).stores({
   profiles: 'id, staff_id, username',
   classrooms: 'id, room_code, grade',
+  periods: 'id, period_number',
+  timetableSlots: 'id, day_of_week, teacher_id, room_code',
+  syncQueue: 'id, synced, created_at',
+  activeSessions: 'id, room_code',
+  authSession: 'key',
+});
+
+db.version(3).stores({
+  profiles: 'id, staff_id, username',
+  classrooms: 'id, room_code, grade',
+  subjects: 'id, name, section',
   periods: 'id, period_number',
   timetableSlots: 'id, day_of_week, teacher_id, room_code',
   syncQueue: 'id, synced, created_at',

@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { SyncStatusPill } from './SyncStatusPill';
-import { Users, LayoutGrid, FileText, Radio, LogOut, GraduationCap, Calendar } from 'lucide-react';
+import { Users, LayoutGrid, FileText, Radio, LogOut, GraduationCap, Calendar, BookOpen } from 'lucide-react';
 import { db } from '@/lib/db';
 
 const navItems = [
   { href: '/admin/status', label: 'Live Status', shortLabel: 'Live', icon: Radio },
   { href: '/admin/classrooms', label: 'Classrooms & QR', shortLabel: 'Rooms', icon: LayoutGrid },
+  { href: '/admin/subjects', label: 'Subjects', shortLabel: 'Subjects', icon: BookOpen },
   { href: '/admin/timetable', label: 'Timetable', shortLabel: 'Table', icon: Calendar },
   { href: '/admin/users', label: 'User Management', shortLabel: 'Users', icon: Users },
   { href: '/admin/logs', label: 'Attendance Logs', shortLabel: 'Logs', icon: FileText },

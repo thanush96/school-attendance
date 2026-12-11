@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Printer, Pencil, Trash2, X, CheckSquare, Square } from 'lucide-react';
+import { Plus, Printer, Pencil, Trash2, X, CheckSquare, Square, Loader2 } from 'lucide-react';
 import type { Classroom, Profile } from '@/lib/types';
 import QRCode from 'qrcode';
 
@@ -38,9 +38,12 @@ export default function ClassroomsPage() {
 
   // Create
   const [form, setForm] = useState({ room_code: '', grade: 6, section_or_stream: '', display_name: '', primary_subject: '', assigned_teacher_id: '' });
+  const [isSaving, setIsSaving] = useState(false);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
     const res = await fetch('/api/classrooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -58,6 +61,7 @@ export default function ClassroomsPage() {
       const data = await res.json();
       alert(data.error);
     }
+    setIsSaving(false);
   };
 
   // Edit
@@ -77,7 +81,8 @@ export default function ClassroomsPage() {
 
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!showEdit) return;
+    if (!showEdit || isSaving) return;
+    setIsSaving(true);
     await fetch('/api/classrooms', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -89,6 +94,7 @@ export default function ClassroomsPage() {
       }),
     });
     setShowEdit(null);
+    setIsSaving(false);
     fetchData();
   };
 
@@ -219,7 +225,10 @@ export default function ClassroomsPage() {
                 {teachers.map(t => <option key={t.id} value={t.id}>{t.full_name} ({t.staff_id})</option>)}
               </select>
             </div>
-            <button type="submit" className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium">Create</button>
+            <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+              {isSaving && <Loader2 size={16} className="animate-spin" />}
+              {isSaving ? 'Saving...' : 'Create'}
+            </button>
           </form>
         </Modal>
       )}
@@ -244,7 +253,10 @@ export default function ClassroomsPage() {
                 {teachers.map(t => <option key={t.id} value={t.id}>{t.full_name} ({t.staff_id})</option>)}
               </select>
             </div>
-            <button type="submit" className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium">Save Changes</button>
+            <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+              {isSaving && <Loader2 size={16} className="animate-spin" />}
+              {isSaving ? 'Saving...' : 'Save Changes'}
+            </button>
           </form>
         </Modal>
       )}

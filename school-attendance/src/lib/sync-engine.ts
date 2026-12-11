@@ -79,6 +79,12 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
     await db.periods.bulkPut(periods);
   }
 
+  const { data: subjects } = await supabase.from('subjects').select('id, name, code, section, grades').order('name');
+  if (subjects) {
+    await db.subjects.clear();
+    await db.subjects.bulkPut(subjects);
+  }
+
   // Cache timetable slots for the current teacher
   if (profile) {
     const { data: slots } = await supabase

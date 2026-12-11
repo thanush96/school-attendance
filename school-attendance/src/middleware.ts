@@ -37,7 +37,14 @@ export async function middleware(request: NextRequest) {
   // Public routes
   if (pathname === '/login' || pathname.startsWith('/api/auth')) {
     if (user && pathname === '/login') {
-      return NextResponse.redirect(new URL('/teacher', request.url));
+      // Check role to redirect to correct dashboard
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .single();
+      const isAdmin = profile?.role === 'admin' || profile?.role === 'principal';
+      return NextResponse.redirect(new URL(isAdmin ? '/admin/status' : '/teacher', request.url));
     }
     return supabaseResponse;
   }
@@ -47,6 +54,27 @@ export async function middleware(request: NextRequest) {
     const redirectUrl = new URL('/login', request.url);
     redirectUrl.searchParams.set('redirect', pathname);
     return NextResponse.redirect(redirectUrl);
+  }
+
+  // Role-based route protection
+  if (pathname.startsWith('/admin') || pathname.startsWith('/teacher') || pathname === '/') {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .single();
+
+    const isAdmin = profile?.role === 'admin' || profile?.role === 'principal';
+
+    // Admin/Principal trying to access teacher routes → redirect to admin
+    if (isAdmin && (pathname.startsWith('/teacher') || pathname === '/')) {
+      return NextResponse.redirect(new URL('/admin/status', request.url));
+    }
+
+    // Teacher trying to access admin routes → redirect to teacher
+    if (!isAdmin && pathname.startsWith('/admin')) {
+      return NextResponse.redirect(new URL('/teacher', request.url));
+    }
   }
 
   return supabaseResponse;
