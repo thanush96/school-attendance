@@ -61,11 +61,11 @@ function ScanContent() {
     load();
   }, [roomCode, action]);
 
-  // Auto-detect relief
+  // Auto-detect relief - only flag if approved_classes is populated and room is not in list
   useEffect(() => {
     if (profile && classroom) {
       const approved = profile.approved_classes || [];
-      if (!approved.includes(classroom.room_code)) {
+      if (approved.length > 0 && !approved.includes(classroom.room_code)) {
         setIsRelief(true);
       }
     }

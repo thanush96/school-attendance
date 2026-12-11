@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Plus, Printer, Pencil, Trash2, X, CheckSquare, Square, Loader2 } from 'lucide-react';
-import type { Classroom, Profile } from '@/lib/types';
+import type { Classroom, Profile, Subject } from '@/lib/types';
 import QRCode from 'qrcode';
 
 const GRADES = [6, 7, 8, 9, 10, 11, 12, 13];
@@ -10,6 +10,7 @@ const GRADES = [6, 7, 8, 9, 10, 11, 12, 13];
 export default function ClassroomsPage() {
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [teachers, setTeachers] = useState<Profile[]>([]);
+  const [allSubjects, setAllSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [showEdit, setShowEdit] = useState<Classroom | null>(null);
@@ -19,9 +20,10 @@ export default function ClassroomsPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [roomsRes, teachersRes] = await Promise.all([
+    const [roomsRes, teachersRes, subjectsRes] = await Promise.all([
       fetch('/api/classrooms'),
       fetch('/api/admin/users'),
+      fetch('/api/subjects'),
     ]);
     if (roomsRes.ok) {
       const rooms = await roomsRes.json();
@@ -31,13 +33,24 @@ export default function ClassroomsPage() {
       const users = await teachersRes.json();
       setTeachers(Array.isArray(users) ? users.filter((u: Profile) => u.role === 'teacher' && u.is_active !== false && u.is_deleted !== true) : []);
     }
+    if (subjectsRes.ok) {
+      const subs = await subjectsRes.json();
+      setAllSubjects(Array.isArray(subs) ? subs : []);
+    }
     setLoading(false);
   };
 
   useEffect(() => { fetchData(); }, []);
 
   // Create
-  const [form, setForm] = useState({ room_code: '', grade: 6, section_or_stream: '', display_name: '', primary_subject: '', assigned_teacher_id: '' });
+  const [form, setForm] = useState({ room_code: '', grade: 6, section: 'Junior Secondary', section_or_stream: '', display_name: '', primary_subject: '', assigned_teacher_id: '' });
+
+  // Subjects filtered by selected grade in create form
+  const createFilteredSubjects = allSubjects.filter(s => s.grades.includes(form.grade));
+  // Teachers filtered by grade (teachers who have subjects for this grade)
+  const createFilteredTeachers = teachers.filter(t =>
+    t.subjects.some(ts => allSubjects.some(s => s.name === ts && s.grades.includes(form.grade)))
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -55,7 +68,7 @@ export default function ClassroomsPage() {
     });
     if (res.ok) {
       setShowCreate(false);
-      setForm({ room_code: '', grade: 6, section_or_stream: '', display_name: '', primary_subject: '', assigned_teacher_id: '' });
+      setForm({ room_code: '', grade: 6, section: 'Junior Secondary', section_or_stream: '', display_name: '', primary_subject: '', assigned_teacher_id: '' });
       fetchData();
     } else {
       const data = await res.json();
@@ -208,21 +221,44 @@ export default function ClassroomsPage() {
       {showCreate && (
         <Modal title="Add Classroom" onClose={() => setShowCreate(false)}>
           <form onSubmit={handleCreate} className="space-y-3">
-            <Field label="Room Code (e.g., 6A, 12SCI)" value={form.room_code} onChange={v => setForm({...form, room_code: v})} required />
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Grade</label>
-              <select value={form.grade} onChange={e => setForm({...form, grade: parseInt(e.target.value)})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                {GRADES.map(g => <option key={g} value={g}>Grade {g}</option>)}
+              <label className="block text-sm font-medium text-slate-700 mb-1">Section</label>
+              <select value={form.section} onChange={e => {
+                const sec = e.target.value;
+                const grade = sec === 'Junior Secondary' ? 6 : sec === 'Senior Secondary (O/L)' ? 10 : 12;
+                setForm({...form, section: sec, grade, primary_subject: '', assigned_teacher_id: ''});
+              }} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="Junior Secondary">Junior Secondary (Grades 6-9)</option>
+                <option value="Senior Secondary (O/L)">Senior Secondary O/L (Grades 10-11)</option>
+                <option value="Collegiate (A/L)">Collegiate A/L (Grades 12-13)</option>
               </select>
             </div>
-            <Field label="Section/Stream" value={form.section_or_stream} onChange={v => setForm({...form, section_or_stream: v})} required />
-            <Field label="Display Name" value={form.display_name} onChange={v => setForm({...form, display_name: v})} required />
-            <Field label="Primary Subject (optional)" value={form.primary_subject} onChange={v => setForm({...form, primary_subject: v})} />
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Assign Teacher (optional)</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Grade</label>
+              <select value={form.grade} onChange={e => setForm({...form, grade: parseInt(e.target.value), primary_subject: '', assigned_teacher_id: ''})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                {GRADES.filter(g => {
+                  if (form.section === 'Junior Secondary') return g >= 6 && g <= 9;
+                  if (form.section === 'Senior Secondary (O/L)') return g >= 10 && g <= 11;
+                  if (form.section === 'Collegiate (A/L)') return g >= 12 && g <= 13;
+                  return true;
+                }).map(g => <option key={g} value={g}>Grade {g}</option>)}
+              </select>
+            </div>
+            <Field label="Room Code (e.g., 6A, 12SCI)" value={form.room_code} onChange={v => setForm({...form, room_code: v})} required />
+            <Field label="Section/Stream (e.g., A, B, Physical Science)" value={form.section_or_stream} onChange={v => setForm({...form, section_or_stream: v})} required />
+            <Field label="Display Name (e.g., Grade 12 - Physical Science)" value={form.display_name} onChange={v => setForm({...form, display_name: v})} required />
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Primary Subject ({createFilteredSubjects.length} available)</label>
+              <select value={form.primary_subject} onChange={e => setForm({...form, primary_subject: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="">-- None --</option>
+                {createFilteredSubjects.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Assign Teacher ({createFilteredTeachers.length} available)</label>
               <select value={form.assigned_teacher_id} onChange={e => setForm({...form, assigned_teacher_id: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
                 <option value="">-- None --</option>
-                {teachers.map(t => <option key={t.id} value={t.id}>{t.full_name} ({t.staff_id})</option>)}
+                {createFilteredTeachers.map(t => <option key={t.id} value={t.id}>{t.full_name} ({t.staff_id})</option>)}
               </select>
             </div>
             <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
@@ -239,18 +275,24 @@ export default function ClassroomsPage() {
           <form onSubmit={handleEdit} className="space-y-3">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Grade</label>
-              <select value={editForm.grade} onChange={e => setEditForm({...editForm, grade: parseInt(e.target.value)})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+              <select value={editForm.grade} onChange={e => setEditForm({...editForm, grade: parseInt(e.target.value), primary_subject: '', assigned_teacher_id: ''})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
                 {GRADES.map(g => <option key={g} value={g}>Grade {g}</option>)}
               </select>
             </div>
             <Field label="Section/Stream" value={editForm.section_or_stream} onChange={v => setEditForm({...editForm, section_or_stream: v})} required />
             <Field label="Display Name" value={editForm.display_name} onChange={v => setEditForm({...editForm, display_name: v})} required />
-            <Field label="Primary Subject" value={editForm.primary_subject} onChange={v => setEditForm({...editForm, primary_subject: v})} />
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Primary Subject ({allSubjects.filter(s => s.grades.includes(editForm.grade)).length} available)</label>
+              <select value={editForm.primary_subject} onChange={e => setEditForm({...editForm, primary_subject: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="">-- None --</option>
+                {allSubjects.filter(s => s.grades.includes(editForm.grade)).map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
+              </select>
+            </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Assigned Teacher</label>
               <select value={editForm.assigned_teacher_id} onChange={e => setEditForm({...editForm, assigned_teacher_id: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
                 <option value="">-- None --</option>
-                {teachers.map(t => <option key={t.id} value={t.id}>{t.full_name} ({t.staff_id})</option>)}
+                {teachers.filter(t => t.subjects.some(ts => allSubjects.some(s => s.name === ts && s.grades.includes(editForm.grade)))).map(t => <option key={t.id} value={t.id}>{t.full_name} ({t.staff_id})</option>)}
               </select>
             </div>
             <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
