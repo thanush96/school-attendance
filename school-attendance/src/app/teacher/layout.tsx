@@ -2,22 +2,21 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Camera, Calendar, Clock } from 'lucide-react';
+import { ScanLine, Calendar, ClockArrowDown } from 'lucide-react';
 
 const tabs = [
-  { href: '/teacher', label: 'Scan', icon: Camera, exact: true },
+  { href: '/teacher', label: 'Scan', icon: ScanLine, exact: true },
   { href: '/teacher/timetable', label: 'Timetable', icon: Calendar },
-  { href: '/teacher/history', label: 'History', icon: Clock },
+  { href: '/teacher/history', label: 'History', icon: ClockArrowDown },
 ];
 
 export default function TeacherLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div className="min-h-screen bg-[#F8FAFC] pb-14">
       {children}
-      {/* Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-40 safe-area-bottom">
+      <nav className="fixed left-0 right-0 bg-white border-t border-[#E2E8F0] z-40 safe-area-bottom" style={{ bottom: '10px' }}>
         <div className="flex max-w-lg mx-auto">
           {tabs.map(({ href, label, icon: Icon, exact }) => {
             const active = exact ? pathname === href : pathname.startsWith(href);
@@ -25,12 +24,12 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
               <Link
                 key={href}
                 href={href}
-                className={`flex-1 flex flex-col items-center py-2.5 text-xs transition-colors ${
-                  active ? 'text-blue-600 font-semibold' : 'text-slate-400'
+                className={`flex-1 flex flex-col items-center py-2 text-[10px] font-medium tracking-wide transition-colors ${
+                  active ? 'text-[#1D4ED8]' : 'text-[#94A3B8]'
                 }`}
               >
-                <Icon size={22} strokeWidth={active ? 2.5 : 1.5} />
-                <span className="mt-0.5">{label}</span>
+                <Icon size={20} strokeWidth={active ? 2.5 : 1.5} />
+                <span className="mt-0.5 uppercase">{label}</span>
               </Link>
             );
           })}
