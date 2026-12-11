@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Download, Printer, Filter, X, Pencil } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import type { AttendanceLog, Profile, Classroom } from '@/lib/types';
+import { Pagination } from '@/components/Pagination';
 
 const GRADES = [6, 7, 8, 9, 10, 11, 12, 13];
 
@@ -11,7 +12,12 @@ export default function LogsPage() {
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
   const [teachers, setTeachers] = useState<Profile[]>([]);
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [fetchLoading, setFetchLoading] = useState(true);
+
+  // Pagination
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [total, setTotal] = useState(0);
 
   // Filters
   const [dateFrom, setDateFrom] = useState('');
@@ -38,8 +44,12 @@ export default function LogsPage() {
     });
   }, []);
 
-  const fetchLogs = async () => {
-    setLoading(true);
+  // Reset page to 1 whenever any filter changes
+  useEffect(() => {
+    setPage(1);
+  }, [dateFrom, dateTo, filterGrade, filterRoom, filterTeacher, filterSubject, filterType]);
+
+  const buildFilterParams = () => {
     const params = new URLSearchParams();
     if (dateFrom) params.set('from', dateFrom);
     if (dateTo) params.set('to', dateTo);
@@ -48,13 +58,25 @@ export default function LogsPage() {
     if (filterTeacher) params.set('teacher_id', filterTeacher);
     if (filterSubject) params.set('subject', filterSubject);
     if (filterType) params.set('period_type', filterType);
-
-    const res = await fetch(`/api/attendance/logs?${params}`);
-    if (res.ok) setLogs(await res.json());
-    setLoading(false);
+    return params;
   };
 
-  useEffect(() => { fetchLogs(); }, [dateFrom, dateTo, filterGrade, filterRoom, filterTeacher, filterSubject, filterType]);
+  const fetchLogs = async () => {
+    setFetchLoading(true);
+    const params = buildFilterParams();
+    params.set('page', String(page));
+    params.set('pageSize', String(pageSize));
+
+    const res = await fetch(`/api/attendance/logs?${params}`);
+    if (res.ok) {
+      const result = await res.json();
+      setLogs(result.data);
+      setTotal(result.total);
+    }
+    setFetchLoading(false);
+  };
+
+  useEffect(() => { fetchLogs(); }, [dateFrom, dateTo, filterGrade, filterRoom, filterTeacher, filterSubject, filterType, page, pageSize]);
 
   const handleFixCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,10 +94,18 @@ export default function LogsPage() {
     fetchLogs();
   };
 
-  // Excel export with 3 sheets
-  const exportExcel = () => {
+  // Excel export with 3 sheets — fetches ALL matching records (no pagination)
+  const exportExcel = async () => {
+    const params = buildFilterParams();
+    params.set('export', 'true');
+
+    const exportRes = await fetch(`/api/attendance/logs?${params}`);
+    if (!exportRes.ok) return;
+    const exportData = await exportRes.json();
+    const allLogs: AttendanceLog[] = exportData.data;
+
     // Sheet 1: Attendance Logs
-    const sheet1Data = logs.map(l => ({
+    const sheet1Data = allLogs.map(l => ({
       Date: new Date(l.check_in_at).toLocaleDateString('en-LK'),
       Grade: l.grade || '',
       'Class/Stream': l.classroom_display_name || l.room_code,
@@ -95,7 +125,7 @@ export default function LogsPage() {
     const teacherMap = new Map<string, {
       staff_id: string; name: string; regular: number; relief: number; double: number; total_hrs: number; missed: number;
     }>();
-    logs.forEach(l => {
+    allLogs.forEach(l => {
       const key = l.teacher_id;
       if (!teacherMap.has(key)) {
         teacherMap.set(key, { staff_id: l.teacher_staff_id || '', name: l.teacher_name || '', regular: 0, relief: 0, double: 0, total_hrs: 0, missed: 0 });
@@ -119,7 +149,7 @@ export default function LogsPage() {
 
     // Sheet 3: Subject Coverage by Grade
     const coverageMap = new Map<string, number>();
-    logs.forEach(l => {
+    allLogs.forEach(l => {
       const key = `G${l.grade || '?'}_${l.room_code}_${l.subject}`;
       coverageMap.set(key, (coverageMap.get(key) || 0) + 1);
     });
@@ -140,13 +170,13 @@ export default function LogsPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-3">
         <div>
           <h2 className="text-xl lg:text-2xl font-bold text-slate-900">Attendance Logs</h2>
-          <p className="text-sm text-slate-500 mt-1">{logs.length} records found</p>
+          <p className="text-sm text-slate-500 mt-1">{total} records found</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <button onClick={() => setShowFilters(!showFilters)} className={`flex items-center gap-1.5 px-4 py-2 text-sm rounded-lg transition-colors ${showFilters ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 hover:bg-slate-200'}`}>
             <Filter size={15} /> Filters
           </button>
-          <button onClick={exportExcel} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-green-100 text-green-800 rounded-lg hover:bg-green-200 transition-colors">
+          <button onClick={exportExcel} disabled={fetchLoading} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-green-100 text-green-800 rounded-lg hover:bg-green-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
             <Download size={15} /> Export Excel
           </button>
           <button onClick={() => window.print()} className="flex items-center gap-1.5 px-4 py-2 text-sm bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">
@@ -223,7 +253,7 @@ export default function LogsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? (
+              {fetchLoading ? (
                 <tr><td colSpan={11} className="px-5 py-12 text-center text-slate-400">Loading...</td></tr>
               ) : logs.length === 0 ? (
                 <tr><td colSpan={11} className="px-5 py-12 text-center text-slate-400">No logs found. Adjust your filters or wait for teacher activity.</td></tr>
@@ -271,6 +301,14 @@ export default function LogsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={fetchLoading}
+          onPageChange={setPage}
+          onPageSizeChange={(s) => { setPageSize(s); setPage(1); }}
+        />
       </div>
 
       {/* Fix Checkout Modal */}

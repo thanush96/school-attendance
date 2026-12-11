@@ -18,13 +18,16 @@ export async function GET(request: NextRequest) {
   const period_type = url.searchParams.get('period_type');
   const status = url.searchParams.get('status');
 
+  const page = parseInt(url.searchParams.get('page') || '1');
+  const pageSize = parseInt(url.searchParams.get('pageSize') || '10');
+  const exportAll = url.searchParams.get('export') === 'true';
+
   let query = supabase.from('attendance_logs').select(`
     *,
     profiles!inner(full_name, staff_id),
     classrooms!inner(display_name, grade)
-  `);
+  `, { count: 'exact' });
 
-  // Teachers can only see their own logs
   if (profile?.role === 'teacher') {
     query = query.eq('teacher_id', user.id);
   }
@@ -38,9 +41,15 @@ export async function GET(request: NextRequest) {
   if (period_type) query = query.eq('period_type', period_type);
   if (status) query = query.eq('status', status);
 
-  query = query.order('check_in_at', { ascending: false }).limit(500);
+  query = query.order('check_in_at', { ascending: false });
 
-  const { data, error } = await query;
+  if (!exportAll) {
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+    query = query.range(from, to);
+  }
+
+  const { data, error, count } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   const logs = (data || []).map((log: Record<string, unknown>) => ({
@@ -51,7 +60,7 @@ export async function GET(request: NextRequest) {
     grade: (log.classrooms as Record<string, unknown>)?.grade,
   }));
 
-  return NextResponse.json(logs);
+  return NextResponse.json({ data: logs, total: count || 0, page, pageSize });
 }
 
 // PATCH - admin fix missed checkout

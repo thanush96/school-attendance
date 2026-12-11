@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase-server';
 
-// GET all users (admin/principal only)
-export async function GET() {
+// GET users (admin/principal only) with pagination
+export async function GET(request: NextRequest) {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -12,13 +12,47 @@ export async function GET() {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  const { data: profiles, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .order('full_name');
+  const url = new URL(request.url);
+  const page = parseInt(url.searchParams.get('page') || '1');
+  const pageSize = parseInt(url.searchParams.get('pageSize') || '10');
+  const search = url.searchParams.get('search') || '';
+  const showDeleted = url.searchParams.get('showDeleted') === 'true';
+  const roleFilter = url.searchParams.get('role') || '';
+  const all = url.searchParams.get('all') === 'true';
+
+  let query = supabase.from('profiles').select('*', { count: 'exact' });
+
+  if (!showDeleted) {
+    query = query.eq('is_deleted', false);
+  }
+
+  if (roleFilter === 'teacher') {
+    query = query.eq('role', 'teacher');
+  } else if (roleFilter === 'admin') {
+    query = query.in('role', ['admin', 'principal']);
+  }
+
+  if (search) {
+    query = query.or(`full_name.ilike.%${search}%,staff_id.ilike.%${search}%,username.ilike.%${search}%`);
+  }
+
+  query = query.order('full_name');
+
+  if (!all) {
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+    query = query.range(from, to);
+  }
+
+  const { data: profiles, error, count } = await query;
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(profiles);
+
+  if (all) {
+    return NextResponse.json(profiles);
+  }
+
+  return NextResponse.json({ data: profiles, total: count || 0, page, pageSize });
 }
 
 // POST create a single user
@@ -33,10 +67,10 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json();
-  const { staff_id, full_name, username, password, subjects, approved_classes, phone, role } = body;
+  const { staff_id, title, full_name, username, password, subjects, approved_classes, phone, role } = body;
 
-  if (!staff_id || !full_name || !username || !password) {
-    return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+  if (!full_name || !username || !password) {
+    return NextResponse.json({ error: 'Full name, username and password are required' }, { status: 400 });
   }
 
   const admin = await createAdminSupabase();
@@ -57,7 +91,8 @@ export async function POST(request: NextRequest) {
   // Create profile
   const { error: profileError } = await admin.from('profiles').insert({
     id: authUser.user.id,
-    staff_id,
+    staff_id: staff_id || `AUTO-${Date.now()}`,
+    title: title || 'Mr.',
     full_name,
     username,
     role: role || 'teacher',

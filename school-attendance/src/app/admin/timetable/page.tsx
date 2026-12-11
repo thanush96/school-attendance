@@ -78,7 +78,7 @@ export default function TimetablePage() {
       if (tRes.ok) {
         const data = await tRes.json();
         const allUsers: Profile[] = Array.isArray(data) ? data : data.users ?? [];
-        setTeachers(allUsers.filter((u) => !u.is_deleted && u.is_active));
+        setTeachers(allUsers.filter((u) => u.role === 'teacher' && !u.is_deleted && u.is_active));
       }
       if (psRes.ok) {
         const data = await psRes.json();
