@@ -36,11 +36,11 @@ export default function LogsPage() {
 
   useEffect(() => {
     Promise.all([
-      fetch('/api/admin/users').then(r => r.json()),
+      fetch('/api/admin/users?role=teacher&all=true').then(r => r.json()),
       fetch('/api/classrooms').then(r => r.json()),
     ]).then(([t, c]) => {
-      setTeachers(Array.isArray(t) ? t : []);
-      setClassrooms(Array.isArray(c) ? c : []);
+      setTeachers(Array.isArray(t) ? t : t.data ?? []);
+      setClassrooms(Array.isArray(c) ? c : c.data ?? []);
     });
   }, []);
 

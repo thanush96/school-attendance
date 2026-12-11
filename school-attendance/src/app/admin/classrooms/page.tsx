@@ -22,20 +22,21 @@ export default function ClassroomsPage() {
     setLoading(true);
     const [roomsRes, teachersRes, subjectsRes] = await Promise.all([
       fetch('/api/classrooms'),
-      fetch('/api/admin/users'),
+      fetch('/api/admin/users?role=teacher&all=true'),
       fetch('/api/subjects'),
     ]);
     if (roomsRes.ok) {
       const rooms = await roomsRes.json();
-      setClassrooms(rooms);
+      setClassrooms(Array.isArray(rooms) ? rooms : rooms.data ?? []);
     }
     if (teachersRes.ok) {
       const users = await teachersRes.json();
-      setTeachers(Array.isArray(users) ? users.filter((u: Profile) => u.role === 'teacher' && u.is_active !== false && u.is_deleted !== true) : []);
+      const list: Profile[] = Array.isArray(users) ? users : users.data ?? [];
+      setTeachers(list.filter((u: Profile) => u.role === 'teacher' && u.is_active !== false && u.is_deleted !== true));
     }
     if (subjectsRes.ok) {
       const subs = await subjectsRes.json();
-      setAllSubjects(Array.isArray(subs) ? subs : []);
+      setAllSubjects(Array.isArray(subs) ? subs : subs.data ?? []);
     }
     setLoading(false);
   };

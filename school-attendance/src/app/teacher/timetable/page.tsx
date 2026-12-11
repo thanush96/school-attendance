@@ -1,17 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { db, type CachedTimetableSlot, type CachedPeriod } from '@/lib/db';
 import { useProfile } from '@/lib/hooks/use-profile';
-import { Clock, MapPin, BookOpen, ChevronRight } from 'lucide-react';
+import { Clock, MapPin, BookOpen } from 'lucide-react';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
 export default function TeacherTimetablePage() {
   const { profile } = useProfile();
-  const router = useRouter();
   const [slots, setSlots] = useState<CachedTimetableSlot[]>([]);
   const [periods, setPeriods] = useState<CachedPeriod[]>([]);
   const [selectedDay, setSelectedDay] = useState(() => {
@@ -89,12 +87,7 @@ export default function TeacherTimetablePage() {
               {formatPeriodTime(highlightSlot.start_time, highlightSlot.end_time)}
             </p>
             {!currentSlot && (
-              <button
-                onClick={() => router.push(`/scan?room=${highlightSlot.room_code}`)}
-                className="mt-3 w-full py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold"
-              >
-                Quick Check-In
-              </button>
+              <p className="mt-2 text-xs text-amber-600 italic">Scan classroom QR to check in</p>
             )}
           </div>
         )}
@@ -130,13 +123,12 @@ export default function TeacherTimetablePage() {
           ) : daySlots.map((slot) => {
             const isCurrent = currentSlot?.id === slot.id;
             return (
-              <button
+              <div
                 key={slot.id}
-                onClick={() => router.push(`/scan?room=${slot.room_code}`)}
-                className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-colors ${
+                className={`w-full flex items-center gap-3 p-3 rounded-xl ${
                   isCurrent
                     ? 'bg-blue-50 border-2 border-blue-500'
-                    : 'bg-white border border-slate-200 active:bg-slate-50'
+                    : 'bg-white border border-slate-200'
                 }`}
               >
                 <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold ${
@@ -149,8 +141,7 @@ export default function TeacherTimetablePage() {
                   <p className="text-xs text-slate-500">{slot.classroom_display_name || slot.room_code}</p>
                   <p className="text-xs text-slate-400">{formatPeriodTime(slot.start_time, slot.end_time)}</p>
                 </div>
-                <ChevronRight size={16} className="text-slate-300" />
-              </button>
+              </div>
             );
           })}
         </div>

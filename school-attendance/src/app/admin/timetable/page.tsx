@@ -67,26 +67,26 @@ export default function TimetablePage() {
     async function fetchBaseData() {
       const [crRes, tRes, psRes, subRes] = await Promise.all([
         fetch('/api/classrooms'),
-        fetch('/api/admin/users'),
+        fetch('/api/admin/users?role=teacher&all=true'),
         fetch('/api/period-schedules'),
         fetch('/api/subjects'),
       ]);
       if (crRes.ok) {
         const data = await crRes.json();
-        setClassrooms(Array.isArray(data) ? data : data.classrooms ?? []);
+        setClassrooms(Array.isArray(data) ? data : data.data ?? []);
       }
       if (tRes.ok) {
         const data = await tRes.json();
-        const allUsers: Profile[] = Array.isArray(data) ? data : data.users ?? [];
+        const allUsers: Profile[] = Array.isArray(data) ? data : data.data ?? [];
         setTeachers(allUsers.filter((u) => u.role === 'teacher' && !u.is_deleted && u.is_active));
       }
       if (psRes.ok) {
         const data = await psRes.json();
-        setPeriodSchedules(Array.isArray(data) ? data : data.period_schedules ?? []);
+        setPeriodSchedules(Array.isArray(data) ? data : data.data ?? []);
       }
       if (subRes.ok) {
         const data = await subRes.json();
-        setAllSubjects(Array.isArray(data) ? data : []);
+        setAllSubjects(Array.isArray(data) ? data : data.data ?? []);
       }
     }
     fetchBaseData();
@@ -98,11 +98,13 @@ export default function TimetablePage() {
     return classrooms.find(c => c.room_code === modalData.room_code)?.grade ?? null;
   }, [modalData?.room_code, classrooms]);
 
-  // Teachers filtered by classroom grade (teachers whose subjects match subjects available for that grade)
+  // Teachers filtered by classroom grade
+  // If no subjects data available, show all teachers (fallback)
   const filteredTeachers = useMemo(() => {
     if (!selectedRoomGrade) return teachers;
+    if (allSubjects.length === 0) return teachers;
     return teachers.filter(t => {
-      // Check if teacher has any subject that applies to this grade
+      if (t.subjects.length === 0) return false;
       return t.subjects.some(ts =>
         allSubjects.some(s => s.name === ts && s.grades.includes(selectedRoomGrade))
       );
