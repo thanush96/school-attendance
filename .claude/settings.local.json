@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx create-next-app@latest school-attendance --typescript --tailwind --eslint --app --src-dir --import-alias \"@/*\" --use-npm --no-turbopack)",
+      "Bash(npm install:*)",
+      "Bash(cd:*)",
+      "Bash(node -e \":*)",
+      "Bash(npx next:*)",
+      "Bash(ipconfig)",
+      "Bash(findstr /i \"IPv4\")"
+    ]
+  }
+}
