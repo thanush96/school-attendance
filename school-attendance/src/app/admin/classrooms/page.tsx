@@ -43,32 +43,42 @@ export default function ClassroomsPage() {
   useEffect(() => { fetchData(); }, []);
 
   // Create
-  const [form, setForm] = useState({ room_code: '', grade: 6, section: 'Junior Secondary', section_or_stream: '', display_name: '', primary_subject: '', assigned_teacher_id: '' });
-
-  // Subjects filtered by selected grade in create form
-  const createFilteredSubjects = allSubjects.filter(s => s.grades.includes(form.grade));
-  // Teachers filtered by grade (teachers who have subjects for this grade)
-  const createFilteredTeachers = teachers.filter(t =>
-    t.subjects.some(ts => allSubjects.some(s => s.name === ts && s.grades.includes(form.grade)))
-  );
+  const [form, setForm] = useState({ section: 'Junior Secondary', grade: 0, classLabel: '', room_code: '', display_name: '' });
   const [isSaving, setIsSaving] = useState(false);
+
+  // Auto-generate room_code and display_name from grade + classLabel
+  const autoRoomCode = (grade: number, label: string) => {
+    if (!grade) return '';
+    const clean = label.trim().replace(/\s+/g, '');
+    return clean ? `${grade}${clean.substring(0, 4).toUpperCase()}` : `${grade}`;
+  };
+  const autoDisplayName = (grade: number, label: string) => {
+    if (!grade) return '';
+    return label.trim() ? `Grade ${grade} - ${label.trim()}` : `Grade ${grade}`;
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
     setIsSaving(true);
+    const roomCode = form.room_code || autoRoomCode(form.grade, form.classLabel);
+    const displayName = form.display_name || autoDisplayName(form.grade, form.classLabel);
     const res = await fetch('/api/classrooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        ...form,
-        assigned_teacher_id: form.assigned_teacher_id || null,
-        primary_subject: form.primary_subject || null,
+        room_code: roomCode,
+        grade: form.grade,
+        section_or_stream: form.classLabel,
+        display_name: displayName,
+        section: form.section,
+        assigned_teacher_id: null,
+        primary_subject: null,
       }),
     });
     if (res.ok) {
       setShowCreate(false);
-      setForm({ room_code: '', grade: 6, section: 'Junior Secondary', section_or_stream: '', display_name: '', primary_subject: '', assigned_teacher_id: '' });
+      setForm({ section: 'Junior Secondary', grade: 0, classLabel: '', room_code: '', display_name: '' });
       fetchData();
     } else {
       const data = await res.json();
@@ -78,16 +88,21 @@ export default function ClassroomsPage() {
   };
 
   // Edit
-  const [editForm, setEditForm] = useState({ grade: 6, section_or_stream: '', display_name: '', primary_subject: '', assigned_teacher_id: '' });
+  const inferSection = (grade: number) => {
+    if (grade >= 6 && grade <= 9) return 'Junior Secondary';
+    if (grade >= 10 && grade <= 11) return 'Senior Secondary (O/L)';
+    return 'Collegiate (A/L)';
+  };
+  const [editForm, setEditForm] = useState({ section: 'Junior Secondary', grade: 0, classLabel: '', room_code: '', display_name: '' });
 
   useEffect(() => {
     if (showEdit) {
       setEditForm({
+        section: (showEdit as unknown as Record<string, unknown>).section as string || inferSection(showEdit.grade),
         grade: showEdit.grade,
-        section_or_stream: showEdit.section_or_stream,
+        classLabel: showEdit.section_or_stream || '',
+        room_code: showEdit.room_code,
         display_name: showEdit.display_name,
-        primary_subject: showEdit.primary_subject || '',
-        assigned_teacher_id: showEdit.assigned_teacher_id || '',
       });
     }
   }, [showEdit]);
@@ -101,9 +116,11 @@ export default function ClassroomsPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         id: showEdit.id,
-        ...editForm,
-        assigned_teacher_id: editForm.assigned_teacher_id || null,
-        primary_subject: editForm.primary_subject || null,
+        grade: editForm.grade,
+        section_or_stream: editForm.classLabel || '',
+        room_code: editForm.room_code,
+        display_name: editForm.display_name,
+        section: editForm.section,
       }),
     });
     setShowEdit(null);
@@ -225,8 +242,7 @@ export default function ClassroomsPage() {
               <label className="block text-sm font-medium text-slate-700 mb-1">Section</label>
               <select value={form.section} onChange={e => {
                 const sec = e.target.value;
-                const grade = sec === 'Junior Secondary' ? 6 : sec === 'Senior Secondary (O/L)' ? 10 : 12;
-                setForm({...form, section: sec, grade, primary_subject: '', assigned_teacher_id: ''});
+                setForm({...form, section: sec, grade: 0, classLabel: '', room_code: '', display_name: ''});
               }} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
                 <option value="Junior Secondary">Junior Secondary (Grades 6-9)</option>
                 <option value="Senior Secondary (O/L)">Senior Secondary O/L (Grades 10-11)</option>
@@ -235,7 +251,11 @@ export default function ClassroomsPage() {
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Grade</label>
-              <select value={form.grade} onChange={e => setForm({...form, grade: parseInt(e.target.value), primary_subject: '', assigned_teacher_id: ''})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+              <select value={form.grade} onChange={e => {
+                const g = parseInt(e.target.value);
+                setForm({...form, grade: g, room_code: g ? autoRoomCode(g, form.classLabel) : '', display_name: g ? autoDisplayName(g, form.classLabel) : ''});
+              }} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value={0}>-- Select Grade --</option>
                 {GRADES.filter(g => {
                   if (form.section === 'Junior Secondary') return g >= 6 && g <= 9;
                   if (form.section === 'Senior Secondary (O/L)') return g >= 10 && g <= 11;
@@ -244,24 +264,22 @@ export default function ClassroomsPage() {
                 }).map(g => <option key={g} value={g}>Grade {g}</option>)}
               </select>
             </div>
-            <Field label="Room Code (e.g., 6A, 12SCI)" value={form.room_code} onChange={v => setForm({...form, room_code: v})} required />
-            <Field label="Section/Stream (e.g., A, B, Physical Science)" value={form.section_or_stream} onChange={v => setForm({...form, section_or_stream: v})} required />
-            <Field label="Display Name (e.g., Grade 12 - Physical Science)" value={form.display_name} onChange={v => setForm({...form, display_name: v})} required />
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Primary Subject ({createFilteredSubjects.length} available)</label>
-              <select value={form.primary_subject} onChange={e => setForm({...form, primary_subject: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <option value="">-- None --</option>
-                {createFilteredSubjects.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
-              </select>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Class (e.g., A, B, Physical Science)</label>
+              <input type="text" value={form.classLabel} onChange={e => {
+                const label = e.target.value;
+                setForm({...form, classLabel: label, room_code: autoRoomCode(form.grade, label), display_name: autoDisplayName(form.grade, label)});
+              }} placeholder="e.g., A, B, Commerce (leave empty if only one class)" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Assign Teacher ({createFilteredTeachers.length} available)</label>
-              <select value={form.assigned_teacher_id} onChange={e => setForm({...form, assigned_teacher_id: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <option value="">-- None --</option>
-                {createFilteredTeachers.map(t => <option key={t.id} value={t.id}>{t.full_name} ({t.staff_id})</option>)}
-              </select>
+              <label className="block text-sm font-medium text-slate-500 mb-1 text-xs">Room Code (auto-generated, editable)</label>
+              <input type="text" value={form.room_code} onChange={e => setForm({...form, room_code: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50 text-slate-600" />
             </div>
-            <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+            <div>
+              <label className="block text-sm font-medium text-slate-500 mb-1 text-xs">Display Name (auto-generated, editable)</label>
+              <input type="text" value={form.display_name} onChange={e => setForm({...form, display_name: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50 text-slate-600" />
+            </div>
+            <button type="submit" disabled={isSaving || !form.grade} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
               {isSaving && <Loader2 size={16} className="animate-spin" />}
               {isSaving ? 'Saving...' : 'Create'}
             </button>
@@ -274,28 +292,47 @@ export default function ClassroomsPage() {
         <Modal title={`Edit - ${showEdit.display_name}`} onClose={() => setShowEdit(null)}>
           <form onSubmit={handleEdit} className="space-y-3">
             <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Section</label>
+              <select value={editForm.section} onChange={e => {
+                const sec = e.target.value;
+                setEditForm({...editForm, section: sec, grade: 0, classLabel: '', room_code: '', display_name: ''});
+              }} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value="Junior Secondary">Junior Secondary (Grades 6-9)</option>
+                <option value="Senior Secondary (O/L)">Senior Secondary O/L (Grades 10-11)</option>
+                <option value="Collegiate (A/L)">Collegiate A/L (Grades 12-13)</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Grade</label>
-              <select value={editForm.grade} onChange={e => setEditForm({...editForm, grade: parseInt(e.target.value), primary_subject: '', assigned_teacher_id: ''})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                {GRADES.map(g => <option key={g} value={g}>Grade {g}</option>)}
+              <select value={editForm.grade} onChange={e => {
+                const g = parseInt(e.target.value);
+                setEditForm({...editForm, grade: g, room_code: g ? autoRoomCode(g, editForm.classLabel) : '', display_name: g ? autoDisplayName(g, editForm.classLabel) : ''});
+              }} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <option value={0}>-- Select Grade --</option>
+                {GRADES.filter(g => {
+                  if (editForm.section === 'Junior Secondary') return g >= 6 && g <= 9;
+                  if (editForm.section === 'Senior Secondary (O/L)') return g >= 10 && g <= 11;
+                  if (editForm.section === 'Collegiate (A/L)') return g >= 12 && g <= 13;
+                  return true;
+                }).map(g => <option key={g} value={g}>Grade {g}</option>)}
               </select>
             </div>
-            <Field label="Section/Stream" value={editForm.section_or_stream} onChange={v => setEditForm({...editForm, section_or_stream: v})} required />
-            <Field label="Display Name" value={editForm.display_name} onChange={v => setEditForm({...editForm, display_name: v})} required />
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Primary Subject ({allSubjects.filter(s => s.grades.includes(editForm.grade)).length} available)</label>
-              <select value={editForm.primary_subject} onChange={e => setEditForm({...editForm, primary_subject: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <option value="">-- None --</option>
-                {allSubjects.filter(s => s.grades.includes(editForm.grade)).map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
-              </select>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Class</label>
+              <input type="text" value={editForm.classLabel} onChange={e => {
+                const label = e.target.value;
+                setEditForm({...editForm, classLabel: label, room_code: autoRoomCode(editForm.grade, label), display_name: autoDisplayName(editForm.grade, label)});
+              }} placeholder="e.g., A, B, Commerce (leave empty if only one class)" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Assigned Teacher</label>
-              <select value={editForm.assigned_teacher_id} onChange={e => setEditForm({...editForm, assigned_teacher_id: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <option value="">-- None --</option>
-                {teachers.filter(t => t.subjects.some(ts => allSubjects.some(s => s.name === ts && s.grades.includes(editForm.grade)))).map(t => <option key={t.id} value={t.id}>{t.full_name} ({t.staff_id})</option>)}
-              </select>
+              <label className="block text-sm font-medium text-slate-500 mb-1 text-xs">Room Code (auto-generated, editable)</label>
+              <input type="text" value={editForm.room_code} onChange={e => setEditForm({...editForm, room_code: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50 text-slate-600" />
             </div>
-            <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+            <div>
+              <label className="block text-sm font-medium text-slate-500 mb-1 text-xs">Display Name (auto-generated, editable)</label>
+              <input type="text" value={editForm.display_name} onChange={e => setEditForm({...editForm, display_name: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50 text-slate-600" />
+            </div>
+            <button type="submit" disabled={isSaving || !editForm.grade} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
               {isSaving && <Loader2 size={16} className="animate-spin" />}
               {isSaving ? 'Saving...' : 'Save Changes'}
             </button>

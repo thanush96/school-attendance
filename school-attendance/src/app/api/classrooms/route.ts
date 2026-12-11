@@ -24,14 +24,17 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json();
-  const { room_code, grade, section_or_stream, display_name } = body;
+  const { room_code, grade, section_or_stream, display_name, section, assigned_teacher_id, primary_subject } = body;
 
-  if (!room_code || !grade || !section_or_stream || !display_name) {
-    return NextResponse.json({ error: 'All fields required' }, { status: 400 });
+  if (!room_code || !grade || !display_name) {
+    return NextResponse.json({ error: 'Room code, grade and display name are required' }, { status: 400 });
   }
 
   const { data, error } = await supabase.from('classrooms').insert({
-    room_code, grade, section_or_stream, display_name,
+    room_code, grade, section_or_stream: section_or_stream || '', display_name,
+    ...(section && { section }),
+    ...(assigned_teacher_id && { assigned_teacher_id }),
+    ...(primary_subject && { primary_subject }),
   }).select().single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
