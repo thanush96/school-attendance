@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { Profile, Classroom, TimetableSlot, PeriodSchedule } from '@/lib/types';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Profile, Classroom, TimetableSlot, PeriodSchedule, Subject } from '@/lib/types';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const PERIODS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -48,6 +48,7 @@ export default function TimetablePage() {
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [teachers, setTeachers] = useState<Profile[]>([]);
   const [periodSchedules, setPeriodSchedules] = useState<PeriodSchedule[]>([]);
+  const [allSubjects, setAllSubjects] = useState<Subject[]>([]);
   const [slots, setSlots] = useState<TimetableSlot[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -61,13 +62,14 @@ export default function TimetablePage() {
   const [modalData, setModalData] = useState<SlotModalData | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Fetch classrooms, teachers, and period schedules on mount
+  // Fetch classrooms, teachers, subjects, and period schedules on mount
   useEffect(() => {
     async function fetchBaseData() {
-      const [crRes, tRes, psRes] = await Promise.all([
+      const [crRes, tRes, psRes, subRes] = await Promise.all([
         fetch('/api/classrooms'),
         fetch('/api/admin/users'),
         fetch('/api/period-schedules'),
+        fetch('/api/subjects'),
       ]);
       if (crRes.ok) {
         const data = await crRes.json();
@@ -82,9 +84,44 @@ export default function TimetablePage() {
         const data = await psRes.json();
         setPeriodSchedules(Array.isArray(data) ? data : data.period_schedules ?? []);
       }
+      if (subRes.ok) {
+        const data = await subRes.json();
+        setAllSubjects(Array.isArray(data) ? data : []);
+      }
     }
     fetchBaseData();
   }, []);
+
+  // Cascading logic for modal
+  const selectedRoomGrade = useMemo(() => {
+    if (!modalData?.room_code) return null;
+    return classrooms.find(c => c.room_code === modalData.room_code)?.grade ?? null;
+  }, [modalData?.room_code, classrooms]);
+
+  // Teachers filtered by classroom grade (teachers whose subjects match subjects available for that grade)
+  const filteredTeachers = useMemo(() => {
+    if (!selectedRoomGrade) return teachers;
+    return teachers.filter(t => {
+      // Check if teacher has any subject that applies to this grade
+      return t.subjects.some(ts =>
+        allSubjects.some(s => s.name === ts && s.grades.includes(selectedRoomGrade))
+      );
+    });
+  }, [selectedRoomGrade, teachers, allSubjects]);
+
+  // Subjects filtered by selected teacher's assigned subjects
+  const filteredSubjects = useMemo(() => {
+    if (!modalData?.teacher_id) return [];
+    const teacher = teachers.find(t => t.id === modalData.teacher_id);
+    if (!teacher) return [];
+    // Further filter by grade if classroom is selected
+    if (selectedRoomGrade) {
+      return teacher.subjects.filter(ts =>
+        allSubjects.some(s => s.name === ts && s.grades.includes(selectedRoomGrade))
+      );
+    }
+    return teacher.subjects;
+  }, [modalData?.teacher_id, selectedRoomGrade, teachers, allSubjects]);
 
   const fetchSlots = useCallback(async () => {
     let url = '';
@@ -492,12 +529,14 @@ export default function TimetablePage() {
                 </select>
               </div>
 
-              {/* Classroom */}
+              {/* Classroom (Step 1) */}
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Classroom</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  1. Classroom {selectedRoomGrade && <span className="text-blue-600">(Grade {selectedRoomGrade})</span>}
+                </label>
                 <select
                   value={modalData.room_code}
-                  onChange={(e) => setModalData({ ...modalData, room_code: e.target.value })}
+                  onChange={(e) => setModalData({ ...modalData, room_code: e.target.value, teacher_id: '', subject: '' })}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">-- Select classroom --</option>
@@ -509,33 +548,53 @@ export default function TimetablePage() {
                 </select>
               </div>
 
-              {/* Teacher */}
+              {/* Teacher (Step 2 - filtered by classroom grade) */}
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Teacher</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  2. Teacher {selectedRoomGrade && <span className="text-slate-400">({filteredTeachers.length} available for Grade {selectedRoomGrade})</span>}
+                </label>
                 <select
                   value={modalData.teacher_id}
-                  onChange={(e) => setModalData({ ...modalData, teacher_id: e.target.value })}
+                  onChange={(e) => setModalData({ ...modalData, teacher_id: e.target.value, subject: '' })}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  disabled={!modalData.room_code}
                 >
-                  <option value="">-- Select teacher --</option>
-                  {teachers.map((t) => (
+                  <option value="">{modalData.room_code ? '-- Select teacher --' : '-- Select classroom first --'}</option>
+                  {filteredTeachers.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.full_name} ({t.staff_id})
+                      {t.full_name} ({t.staff_id}) — {t.subjects.length} subject(s)
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Subject */}
+              {/* Subject (Step 3 - filtered by teacher's subjects + grade) */}
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Subject</label>
-                <input
-                  type="text"
-                  value={modalData.subject}
-                  onChange={(e) => setModalData({ ...modalData, subject: e.target.value })}
-                  placeholder="e.g. Mathematics, Science, English"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  3. Subject {modalData.teacher_id && <span className="text-slate-400">({filteredSubjects.length} available)</span>}
+                </label>
+                {filteredSubjects.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {filteredSubjects.map((subj) => (
+                      <button
+                        key={subj}
+                        type="button"
+                        onClick={() => setModalData({ ...modalData, subject: subj })}
+                        className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                          modalData.subject === subj
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {subj}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 py-2">
+                    {!modalData.teacher_id ? 'Select a teacher first' : 'No matching subjects for this teacher & grade'}
+                  </p>
+                )}
               </div>
 
               {/* Times */}

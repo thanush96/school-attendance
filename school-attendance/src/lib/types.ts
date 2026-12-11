@@ -13,12 +13,22 @@ export interface Profile {
   created_at: string;
 }
 
+export interface Subject {
+  id: string;
+  name: string;
+  code: string | null;
+  section: string;
+  grades: number[];
+  created_at: string;
+}
+
 export interface Classroom {
   id: string;
   room_code: string;
   grade: number;
   section_or_stream: string;
   display_name: string;
+  section: string;
   assigned_teacher_id: string | null;
   primary_subject: string | null;
   // Joined

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Upload, Key, Pencil, Download, X, PowerOff, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Plus, Upload, Key, Pencil, Download, X, PowerOff, Trash2, Eye, EyeOff, Loader2 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import type { Profile, BulkUploadRow } from '@/lib/types';
 
@@ -10,6 +10,14 @@ interface RefCheckResult {
   assigned_classes: number;
   timetable_slots: number;
 }
+
+interface SubjectDef {
+  id: string;
+  name: string;
+  grades: number[];
+}
+
+const ALL_GRADES = [6, 7, 8, 9, 10, 11, 12, 13];
 
 export default function UsersPage() {
   const [users, setUsers] = useState<Profile[]>([]);
@@ -32,6 +40,22 @@ export default function UsersPage() {
   const [bulkErrors, setBulkErrors] = useState<string[]>([]);
   const [bulkResults, setBulkResults] = useState<{ username: string; success: boolean; error?: string }[]>([]);
 
+  // All subjects from API
+  const [allSubjects, setAllSubjects] = useState<SubjectDef[]>([]);
+
+  // isSaving guard for all form submissions
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Create form - grade/subject cascade state
+  const [createSelectedGrades, setCreateSelectedGrades] = useState<number[]>([]);
+  const [createSelectedSubjects, setCreateSelectedSubjects] = useState<string[]>([]);
+  const [createApprovedClasses, setCreateApprovedClasses] = useState('');
+
+  // Edit form - grade/subject cascade state
+  const [editSelectedGrades, setEditSelectedGrades] = useState<number[]>([]);
+  const [editSelectedSubjects, setEditSelectedSubjects] = useState<string[]>([]);
+  const [editApprovedClasses, setEditApprovedClasses] = useState('');
+
   const fetchUsers = async () => {
     setLoading(true);
     const res = await fetch('/api/admin/users');
@@ -39,9 +63,30 @@ export default function UsersPage() {
     setLoading(false);
   };
 
-  useEffect(() => { fetchUsers(); }, []);
+  useEffect(() => {
+    fetchUsers();
+    fetch('/api/subjects').then(r => r.json()).then(setAllSubjects);
+  }, []);
 
   const filteredUsers = showDeleted ? users : users.filter(u => !u.is_deleted);
+
+  // Helper: get subjects filtered by selected grades
+  const getFilteredSubjects = (selectedGrades: number[]) => {
+    if (selectedGrades.length === 0) return [];
+    return allSubjects.filter(s => s.grades.some(g => selectedGrades.includes(g)));
+  };
+
+  // Helper: infer grades from subject names using allSubjects data
+  const inferGradesFromSubjects = (subjectNames: string[]): number[] => {
+    const grades = new Set<number>();
+    subjectNames.forEach(name => {
+      const found = allSubjects.find(s => s.name === name);
+      if (found) {
+        found.grades.forEach(g => grades.add(g));
+      }
+    });
+    return Array.from(grades).sort((a, b) => a - b);
+  };
 
   // Create user
   const [form, setForm] = useState({
@@ -51,22 +96,31 @@ export default function UsersPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/users', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...form,
-        subjects: form.subjects.split(',').map(s => s.trim()).filter(Boolean),
-        approved_classes: form.approved_classes.split(',').map(s => s.trim()).filter(Boolean),
-      }),
-    });
-    if (res.ok) {
-      setShowCreate(false);
-      setForm({ staff_id: '', full_name: '', username: '', password: '', subjects: '', approved_classes: '', phone: '', role: 'teacher' });
-      fetchUsers();
-    } else {
-      const data = await res.json();
-      alert(data.error);
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...form,
+          subjects: createSelectedSubjects,
+          approved_classes: [],
+        }),
+      });
+      if (res.ok) {
+        setShowCreate(false);
+        setForm({ staff_id: '', full_name: '', username: '', password: '', subjects: '', approved_classes: '', phone: '', role: 'teacher' });
+        setCreateSelectedGrades([]);
+        setCreateSelectedSubjects([]);
+        setCreateApprovedClasses('');
+        fetchUsers();
+      } else {
+        const data = await res.json();
+        alert(data.error);
+      }
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -80,24 +134,37 @@ export default function UsersPage() {
         approved_classes: showEdit.approved_classes.join(', '),
         phone: showEdit.phone,
       });
+      // Pre-populate edit cascade states
+      setEditSelectedSubjects([...showEdit.subjects]);
+      setEditApprovedClasses(showEdit.approved_classes.join(', '));
+      // Infer grades from existing subjects once allSubjects are loaded
+      const inferred = inferGradesFromSubjects(showEdit.subjects);
+      setEditSelectedGrades(inferred);
     }
-  }, [showEdit]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showEdit, allSubjects]);
 
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!showEdit) return;
-    await fetch('/api/admin/users', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: showEdit.id,
-        subjects: editForm.subjects.split(',').map(s => s.trim()).filter(Boolean),
-        approved_classes: editForm.approved_classes.split(',').map(s => s.trim()).filter(Boolean),
-        phone: editForm.phone,
-      }),
-    });
-    setShowEdit(null);
-    fetchUsers();
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: showEdit.id,
+          subjects: editSelectedSubjects,
+          approved_classes: [],
+          phone: editForm.phone,
+        }),
+      });
+      setShowEdit(null);
+      fetchUsers();
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // Reset password
@@ -106,17 +173,23 @@ export default function UsersPage() {
   const handleResetPw = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!showResetPw) return;
-    const res = await fetch('/api/admin/users/reset-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: showResetPw.id, new_password: newPw }),
-    });
-    if (res.ok) {
-      setShowResetPw(null);
-      setNewPw('');
-    } else {
-      const data = await res.json();
-      alert(data.error);
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/admin/users/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: showResetPw.id, new_password: newPw }),
+      });
+      if (res.ok) {
+        setShowResetPw(null);
+        setNewPw('');
+      } else {
+        const data = await res.json();
+        alert(data.error);
+      }
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -138,6 +211,8 @@ export default function UsersPage() {
 
   const handleConfirmAction = async () => {
     if (!confirmAction) return;
+    if (isSaving) return;
+    setIsSaving(true);
     setActionLoading(true);
     try {
       if (confirmAction.type === 'delete') {
@@ -164,11 +239,13 @@ export default function UsersPage() {
       }
     } catch {
       alert('Network error');
+    } finally {
+      setIsSaving(false);
+      setActionLoading(false);
+      setConfirmAction(null);
+      setRefData(null);
+      fetchUsers();
     }
-    setActionLoading(false);
-    setConfirmAction(null);
-    setRefData(null);
-    fetchUsers();
   };
 
   // Bulk upload
@@ -196,14 +273,20 @@ export default function UsersPage() {
   };
 
   const handleBulkImport = async () => {
-    const res = await fetch('/api/admin/users/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ users: bulkData }),
-    });
-    const data = await res.json();
-    setBulkResults(data.results || []);
-    fetchUsers();
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/admin/users/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ users: bulkData }),
+      });
+      const data = await res.json();
+      setBulkResults(data.results || []);
+      fetchUsers();
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const downloadTemplate = () => {
@@ -213,6 +296,88 @@ export default function UsersPage() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Teachers');
     XLSX.writeFile(wb, 'teacher_upload_template.xlsx');
+  };
+
+  // Toggle helpers for grade/subject pills
+  const toggleGrade = (grade: number, selectedGrades: number[], setSelectedGrades: (g: number[]) => void, selectedSubjects: string[], setSelectedSubjects: (s: string[]) => void) => {
+    let newGrades: number[];
+    if (selectedGrades.includes(grade)) {
+      newGrades = selectedGrades.filter(g => g !== grade);
+    } else {
+      newGrades = [...selectedGrades, grade].sort((a, b) => a - b);
+    }
+    setSelectedGrades(newGrades);
+    // Remove subjects that no longer match the new grade selection
+    const validSubjects = allSubjects.filter(s => s.grades.some(g => newGrades.includes(g))).map(s => s.name);
+    setSelectedSubjects(selectedSubjects.filter(s => validSubjects.includes(s)));
+  };
+
+  const toggleSubject = (name: string, selectedSubjects: string[], setSelectedSubjects: (s: string[]) => void) => {
+    if (selectedSubjects.includes(name)) {
+      setSelectedSubjects(selectedSubjects.filter(s => s !== name));
+    } else {
+      setSelectedSubjects([...selectedSubjects, name]);
+    }
+  };
+
+  // Reusable Grade + Subject cascade picker
+  const GradeSubjectPicker = ({
+    selectedGrades, setSelectedGrades, selectedSubjects, setSelectedSubjects,
+  }: {
+    selectedGrades: number[];
+    setSelectedGrades: (g: number[]) => void;
+    selectedSubjects: string[];
+    setSelectedSubjects: (s: string[]) => void;
+  }) => {
+    const filtered = getFilteredSubjects(selectedGrades);
+    return (
+      <>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Grades</label>
+          <div className="flex flex-wrap gap-2">
+            {ALL_GRADES.map(g => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => toggleGrade(g, selectedGrades, setSelectedGrades, selectedSubjects, setSelectedSubjects)}
+                className={`px-3 py-1.5 text-sm rounded-full border font-medium transition-colors ${
+                  selectedGrades.includes(g)
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-600 border-slate-300 hover:border-blue-400 hover:text-blue-600'
+                }`}
+              >
+                {g}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Subjects</label>
+          {selectedGrades.length === 0 ? (
+            <p className="text-xs text-slate-400">Select at least one grade to see subjects.</p>
+          ) : filtered.length === 0 ? (
+            <p className="text-xs text-slate-400">No subjects found for the selected grades.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {filtered.map(s => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => toggleSubject(s.name, selectedSubjects, setSelectedSubjects)}
+                  className={`px-3 py-1.5 text-sm rounded-full border font-medium transition-colors ${
+                    selectedSubjects.includes(s.name)
+                      ? 'bg-green-600 text-white border-green-600'
+                      : 'bg-white text-slate-600 border-slate-300 hover:border-green-400 hover:text-green-600'
+                  }`}
+                >
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </>
+    );
   };
 
   return (
@@ -254,7 +419,7 @@ export default function UsersPage() {
                 <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Username</th>
                 <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Role / Status</th>
                 <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Subjects</th>
-                <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Approved Classes</th>
+                <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Grades</th>
                 <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Phone</th>
                 <th className="px-4 lg:px-6 py-3 text-right font-semibold text-slate-600 text-xs uppercase tracking-wider">Actions</th>
               </tr>
@@ -298,9 +463,16 @@ export default function UsersPage() {
                   </td>
                   <td className="px-4 lg:px-6 py-3 text-xs text-slate-500 max-w-[200px]">
                     <div className="flex flex-wrap gap-1">
-                      {u.approved_classes.map(c => (
-                        <span key={c} className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">{c}</span>
-                      ))}
+                      {(() => {
+                        const grades = new Set<number>();
+                        u.subjects.forEach(subj => {
+                          const s = allSubjects.find(as => as.name === subj);
+                          s?.grades.forEach(g => grades.add(g));
+                        });
+                        return Array.from(grades).sort((a, b) => a - b).map(g => (
+                          <span key={g} className="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded">{g}</span>
+                        ));
+                      })()}
                     </div>
                   </td>
                   <td className="px-4 lg:px-6 py-3 text-xs text-slate-500">{u.phone}</td>
@@ -417,8 +589,8 @@ export default function UsersPage() {
               </button>
               <button
                 onClick={handleConfirmAction}
-                disabled={actionLoading || refLoading}
-                className={`flex-1 py-2 text-white rounded-lg font-medium disabled:opacity-50 transition-colors ${
+                disabled={isSaving || actionLoading || refLoading}
+                className={`flex-1 py-2 text-white rounded-lg font-medium disabled:opacity-50 transition-colors flex items-center justify-center gap-2 ${
                   confirmAction.type === 'delete'
                     ? 'bg-red-600 hover:bg-red-700'
                     : confirmAction.type === 'disable'
@@ -426,8 +598,8 @@ export default function UsersPage() {
                     : 'bg-green-600 hover:bg-green-700'
                 }`}
               >
-                {actionLoading
-                  ? 'Processing...'
+                {isSaving || actionLoading
+                  ? <><Loader2 size={16} className="animate-spin" /> Saving...</>
                   : confirmAction.type === 'delete'
                   ? 'Delete User'
                   : confirmAction.type === 'disable'
@@ -447,8 +619,12 @@ export default function UsersPage() {
             <Input label="Full Name" value={form.full_name} onChange={v => setForm({...form, full_name: v})} required />
             <Input label="Username" value={form.username} onChange={v => setForm({...form, username: v})} required />
             <Input label="Password" value={form.password} onChange={v => setForm({...form, password: v})} type="password" required />
-            <Input label="Subjects (comma-separated)" value={form.subjects} onChange={v => setForm({...form, subjects: v})} />
-            <Input label="Approved Classes (comma-separated)" value={form.approved_classes} onChange={v => setForm({...form, approved_classes: v})} />
+            <GradeSubjectPicker
+              selectedGrades={createSelectedGrades}
+              setSelectedGrades={setCreateSelectedGrades}
+              selectedSubjects={createSelectedSubjects}
+              setSelectedSubjects={setCreateSelectedSubjects}
+            />
             <Input label="Phone" value={form.phone} onChange={v => setForm({...form, phone: v})} />
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
@@ -458,7 +634,9 @@ export default function UsersPage() {
                 <option value="admin">Admin</option>
               </select>
             </div>
-            <button type="submit" className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium">Create</button>
+            <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+              {isSaving ? <><Loader2 size={16} className="animate-spin" /> Saving...</> : 'Create'}
+            </button>
           </form>
         </Modal>
       )}
@@ -467,10 +645,16 @@ export default function UsersPage() {
       {showEdit && (
         <Modal title={`Edit - ${showEdit.full_name}`} onClose={() => setShowEdit(null)}>
           <form onSubmit={handleEdit} className="space-y-3">
-            <Input label="Subjects (comma-separated)" value={editForm.subjects} onChange={v => setEditForm({...editForm, subjects: v})} />
-            <Input label="Approved Classes (comma-separated)" value={editForm.approved_classes} onChange={v => setEditForm({...editForm, approved_classes: v})} />
+            <GradeSubjectPicker
+              selectedGrades={editSelectedGrades}
+              setSelectedGrades={setEditSelectedGrades}
+              selectedSubjects={editSelectedSubjects}
+              setSelectedSubjects={setEditSelectedSubjects}
+            />
             <Input label="Phone" value={editForm.phone} onChange={v => setEditForm({...editForm, phone: v})} />
-            <button type="submit" className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium">Save</button>
+            <button type="submit" disabled={isSaving} className="w-full py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+              {isSaving ? <><Loader2 size={16} className="animate-spin" /> Saving...</> : 'Save'}
+            </button>
           </form>
         </Modal>
       )}
@@ -480,7 +664,9 @@ export default function UsersPage() {
         <Modal title={`Reset Password - ${showResetPw.full_name}`} onClose={() => { setShowResetPw(null); setNewPw(''); }}>
           <form onSubmit={handleResetPw} className="space-y-3">
             <Input label="New Password" value={newPw} onChange={setNewPw} type="password" required />
-            <button type="submit" className="w-full py-2 bg-amber-600 text-white rounded-lg font-medium">Reset Password</button>
+            <button type="submit" disabled={isSaving} className="w-full py-2 bg-amber-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+              {isSaving ? <><Loader2 size={16} className="animate-spin" /> Saving...</> : 'Reset Password'}
+            </button>
           </form>
         </Modal>
       )}
@@ -528,10 +714,10 @@ export default function UsersPage() {
           </div>
           <button
             onClick={handleBulkImport}
-            disabled={bulkErrors.length > 0}
-            className="mt-4 w-full py-2 bg-green-600 text-white rounded-lg font-medium disabled:opacity-50"
+            disabled={bulkErrors.length > 0 || isSaving}
+            className="mt-4 w-full py-2 bg-green-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2"
           >
-            Import {bulkData.length} Users
+            {isSaving ? <><Loader2 size={16} className="animate-spin" /> Saving...</> : `Import ${bulkData.length} Users`}
           </button>
         </Modal>
       )}
