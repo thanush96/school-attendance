@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { SyncStatusPill } from './SyncStatusPill';
-import { Users, LayoutGrid, FileText, Radio, LogOut, GraduationCap, Calendar, BookOpen } from 'lucide-react';
+import { Users, LayoutGrid, FileText, Radio, LogOut, GraduationCap, Calendar, BookOpen, ClipboardCheck } from 'lucide-react';
 import { db } from '@/lib/db';
 
 const navItems = [
@@ -11,6 +11,7 @@ const navItems = [
   { href: '/admin/users', label: 'User Management', shortLabel: 'Users', icon: Users },
   { href: '/admin/classrooms', label: 'Classrooms & QR', shortLabel: 'Rooms', icon: LayoutGrid },
   { href: '/admin/logs', label: 'Attendance Logs', shortLabel: 'Logs', icon: FileText },
+  { href: '/admin/visits', label: 'Visit Logs', shortLabel: 'Visits', icon: ClipboardCheck },
   { href: '/admin/timetable', label: 'Timetable', shortLabel: 'Table', icon: Calendar },
   { href: '/admin/subjects', label: 'Subjects', shortLabel: 'Subjects', icon: BookOpen },
 ];

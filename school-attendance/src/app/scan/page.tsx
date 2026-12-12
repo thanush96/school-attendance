@@ -303,7 +303,12 @@ function ScanContent() {
     );
   }
 
-  // CHECKIN VIEW
+  // PRINCIPAL OBSERVATION VIEW
+  if (profile && ['admin', 'principal'].includes(profile.role)) {
+    return <PrincipalVisitView roomCode={roomCode} classroom={classroom} profile={profile} />;
+  }
+
+  // CHECKIN VIEW (teachers only)
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
@@ -407,6 +412,203 @@ function ScanContent() {
           className="w-full py-4 bg-green-600 text-white rounded-xl text-lg font-bold active:bg-green-700 disabled:opacity-50 transition-colors"
         >
           {loading ? 'Checking In...' : 'Check In'}
+        </button>
+      </main>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// PRINCIPAL OBSERVATION VISIT COMPONENT
+// ═══════════════════════════════════════════════════
+
+import type { CachedProfile } from '@/lib/db';
+
+const VISIT_PURPOSES = [
+  'Classroom Observation',
+  'Teaching Inspection',
+  'Student Welfare Check',
+  'Staff Meeting',
+  'General Visit',
+  'Other',
+];
+
+function PrincipalVisitView({ roomCode, classroom, profile }: {
+  roomCode: string;
+  classroom: CachedClassroom | null;
+  profile: CachedProfile;
+}) {
+  const router = useRouter();
+  const [phase, setPhase] = useState<'start' | 'active' | 'done'>('start');
+  const [purpose, setPurpose] = useState('Classroom Observation');
+  const [notes, setNotes] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [visitId, setVisitId] = useState('');
+  const [startedAt, setStartedAt] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [, setTick] = useState(0);
+
+  // Tick for elapsed time
+  useEffect(() => {
+    if (phase !== 'active') return;
+    const t = setInterval(() => setTick(n => n + 1), 5000);
+    return () => clearInterval(t);
+  }, [phase]);
+
+  const handleStartVisit = async () => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      const res = await fetch('/api/visits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room_code: roomCode, purpose, notes: notes || null }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setVisitId(data.id);
+        setStartedAt(data.started_at);
+        setPhase('active');
+      } else {
+        const err = await res.json();
+        alert(err.error || 'Failed to start visit');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEndVisit = async () => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      const res = await fetch('/api/visits', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: visitId, remarks: remarks || null }),
+      });
+      if (res.ok) {
+        setPhase('done');
+        setTimeout(() => router.push('/admin/status'), 2000);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Done state
+  if (phase === 'done') {
+    return (
+      <div className="min-h-screen bg-green-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Check size={40} className="text-white" />
+          </div>
+          <h2 className="text-xl font-bold text-green-800">Visit Recorded</h2>
+        </div>
+      </div>
+    );
+  }
+
+  // Active visit
+  if (phase === 'active') {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC]">
+        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+            <h1 className="font-bold text-sm text-[#0F172A]">Visit in Progress</h1>
+          </div>
+          <span className="text-xs text-[#64748B]">{classroom?.display_name || roomCode}</span>
+        </header>
+
+        <main className="p-4 max-w-lg mx-auto space-y-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 text-center">
+            <p className="text-xs text-[#64748B] uppercase tracking-wider font-semibold mb-1">{purpose}</p>
+            <h2 className="text-xl font-bold text-[#0F172A]">{classroom?.display_name || roomCode}</h2>
+            <div className="mt-4">
+              <p className="text-4xl font-black text-[#059669] tabular-nums">{elapsedMinutes(startedAt)}</p>
+              <p className="text-xs text-[#64748B] mt-1 tabular-nums">minutes &middot; since {formatTime(startedAt)}</p>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-[#0F172A] mb-1">Observation Remarks (optional)</label>
+            <textarea
+              value={remarks}
+              onChange={e => setRemarks(e.target.value)}
+              rows={3}
+              className="w-full px-4 py-3 border border-[#E2E8F0] rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+              placeholder="e.g., Teacher was well-prepared, students engaged..."
+            />
+          </div>
+
+          <button
+            onClick={handleEndVisit}
+            disabled={loading}
+            className="w-full py-4 bg-red-600 text-white rounded-xl text-lg font-bold active:bg-red-700 disabled:opacity-50 transition-colors"
+          >
+            {loading ? 'Ending Visit...' : 'End Visit'}
+          </button>
+        </main>
+      </div>
+    );
+  }
+
+  // Start visit form
+  return (
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between">
+        <button onClick={() => router.back()} className="p-1">
+          <ArrowLeft size={20} />
+        </button>
+        <h1 className="font-bold text-sm text-[#0F172A]">Classroom Visit</h1>
+        <div className="w-8" />
+      </header>
+
+      <main className="p-4 max-w-lg mx-auto space-y-4">
+        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5">
+          <p className="text-xs text-[#64748B] uppercase tracking-wider font-semibold mb-1">Visiting</p>
+          <h2 className="text-xl font-bold text-[#0F172A]">{classroom?.display_name || roomCode}</h2>
+          <p className="text-xs text-[#64748B] mt-1">{profile.title} {profile.full_name}</p>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-[#0F172A] mb-2">Purpose of Visit</label>
+          <div className="flex flex-wrap gap-2">
+            {VISIT_PURPOSES.map(p => (
+              <button
+                key={p}
+                onClick={() => setPurpose(p)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                  purpose === p
+                    ? 'bg-[#1D4ED8] text-white'
+                    : 'bg-white border border-[#E2E8F0] text-[#64748B] active:bg-slate-50'
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-[#0F172A] mb-1">Notes (optional)</label>
+          <textarea
+            value={notes}
+            onChange={e => setNotes(e.target.value)}
+            rows={2}
+            className="w-full px-4 py-3 border border-[#E2E8F0] rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+            placeholder="e.g., Observing Grade 7 Tamil period..."
+          />
+        </div>
+
+        <button
+          onClick={handleStartVisit}
+          disabled={loading}
+          className="w-full py-4 bg-[#059669] text-white rounded-xl text-lg font-bold active:bg-emerald-700 disabled:opacity-50 transition-colors"
+        >
+          {loading ? 'Starting...' : 'Start Visit'}
         </button>
       </main>
     </div>
