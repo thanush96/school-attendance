@@ -57,7 +57,12 @@ export async function middleware(request: NextRequest) {
   }
 
   // Role-based route protection
-  if (pathname.startsWith('/admin') || pathname.startsWith('/teacher') || pathname === '/') {
+  // Allow /scan for everyone (principals use it for observation visits)
+  if (pathname.startsWith('/scan')) {
+    return supabaseResponse;
+  }
+
+  if (pathname.startsWith('/admin') || pathname.startsWith('/teacher') || pathname.startsWith('/principal') || pathname === '/') {
     const { data: profile } = await supabase
       .from('profiles')
       .select('role')
@@ -71,8 +76,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/admin/status', request.url));
     }
 
-    // Teacher trying to access admin routes → redirect to teacher
-    if (!isAdmin && pathname.startsWith('/admin')) {
+    // Teacher trying to access admin/principal routes → redirect to teacher
+    if (!isAdmin && (pathname.startsWith('/admin') || pathname.startsWith('/principal'))) {
       return NextResponse.redirect(new URL('/teacher', request.url));
     }
   }

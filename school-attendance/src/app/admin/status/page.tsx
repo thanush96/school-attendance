@@ -3,20 +3,38 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase-client';
 import type { Classroom, AttendanceLog } from '@/lib/types';
-import { RefreshCw, Users, BookOpen, Clock, GraduationCap } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { RefreshCw, Users, BookOpen, Clock, GraduationCap, ScanLine, Eye, Camera } from 'lucide-react';
+import { QRScanner } from '@/components/QRScanner';
 
 const GRADES = [6, 7, 8, 9, 10, 11, 12, 13];
+
+interface ActiveVisit {
+  id: string;
+  room_code: string;
+  purpose: string;
+  notes: string | null;
+  started_at: string;
+  classroom_name: string;
+}
 
 function elapsedMins(checkInAt: string) {
   return Math.floor((Date.now() - new Date(checkInAt).getTime()) / 60000);
 }
 
 export default function LiveStatusPage() {
+  const router = useRouter();
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [activeLogs, setActiveLogs] = useState<AttendanceLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
   const [, setTick] = useState(0);
+
+  // Active principal visit
+  const [activeVisit, setActiveVisit] = useState<ActiveVisit | null>(null);
+  const [endingVisit, setEndingVisit] = useState(false);
+  const [visitRemarks, setVisitRemarks] = useState('');
+  const [showRemarksInput, setShowRemarksInput] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -40,6 +58,32 @@ export default function LiveStatusPage() {
         })) as unknown as AttendanceLog[]);
       }
 
+      // Fetch active visit (ended_at IS NULL) for current user
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: visits } = await supabase
+          .from('classroom_visits')
+          .select('id, room_code, purpose, notes, started_at, classrooms(display_name)')
+          .eq('visitor_id', user.id)
+          .is('ended_at', null)
+          .order('started_at', { ascending: false })
+          .limit(1);
+
+        if (visits && visits.length > 0) {
+          const v = visits[0];
+          setActiveVisit({
+            id: v.id,
+            room_code: v.room_code,
+            purpose: v.purpose,
+            notes: v.notes,
+            started_at: v.started_at,
+            classroom_name: (v.classrooms as Record<string, string>)?.display_name || v.room_code,
+          });
+        } else {
+          setActiveVisit(null);
+        }
+      }
+
       setLastRefresh(new Date());
     } catch (e) {
       console.error('Failed to fetch status:', e);
@@ -47,6 +91,25 @@ export default function LiveStatusPage() {
       setLoading(false);
     }
   }, []);
+
+  const handleEndVisit = async () => {
+    if (!activeVisit || endingVisit) return;
+    setEndingVisit(true);
+    try {
+      const res = await fetch('/api/visits', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: activeVisit.id, remarks: visitRemarks || null }),
+      });
+      if (res.ok) {
+        setActiveVisit(null);
+        setVisitRemarks('');
+        setShowRemarksInput(false);
+      }
+    } finally {
+      setEndingVisit(false);
+    }
+  };
 
   useEffect(() => {
     fetchData();
@@ -109,7 +172,7 @@ export default function LiveStatusPage() {
                 <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Total</div>
               </div>
             </div>
-            {/* Refresh */}
+            {/* Actions */}
             <div className="flex items-center gap-2">
               <div className="text-right">
                 <p className="text-xs text-slate-400">{timeStr}</p>
@@ -120,6 +183,82 @@ export default function LiveStatusPage() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Active Visit Banner */}
+      {activeVisit && (
+        <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-4 mb-6 animate-pulse-once">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 bg-emerald-500 rounded-full flex items-center justify-center shrink-0">
+              <Eye size={20} className="text-white" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-bold text-emerald-900 text-sm">Visit in Progress</h3>
+                <span className="flex items-center gap-1">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                </span>
+              </div>
+              <p className="text-sm text-emerald-800 mt-0.5">
+                <strong>{activeVisit.classroom_name}</strong> &middot; {activeVisit.purpose}
+              </p>
+              <p className="text-xs text-emerald-600 mt-0.5">
+                Started {new Date(activeVisit.started_at).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' })} &middot; {elapsedMins(activeVisit.started_at)} min ago
+              </p>
+
+              {showRemarksInput ? (
+                <div className="mt-3 space-y-2">
+                  <textarea
+                    value={visitRemarks}
+                    onChange={e => setVisitRemarks(e.target.value)}
+                    rows={2}
+                    className="w-full px-3 py-2 border border-emerald-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none resize-none"
+                    placeholder="Observation remarks (optional)..."
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleEndVisit}
+                      disabled={endingVisit}
+                      className="flex-1 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold active:bg-red-700 disabled:opacity-50"
+                    >
+                      {endingVisit ? 'Ending...' : 'End Visit'}
+                    </button>
+                    <button
+                      onClick={() => setShowRemarksInput(false)}
+                      className="px-3 py-2 border border-emerald-300 text-emerald-700 rounded-lg text-sm font-medium"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex gap-2 mt-3">
+                  <button
+                    onClick={() => setShowRemarksInput(true)}
+                    className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold active:bg-red-700"
+                  >
+                    End Visit
+                  </button>
+                  <button
+                    onClick={handleEndVisit}
+                    disabled={endingVisit}
+                    className="px-4 py-2 border border-emerald-300 text-emerald-700 rounded-lg text-sm font-medium active:bg-emerald-100 disabled:opacity-50"
+                  >
+                    {endingVisit ? 'Ending...' : 'Quick End (no remarks)'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scan QR Button - Mobile Only */}
+      <div className="mb-4 md:hidden">
+        <QRScanner onScan={(roomCode) => router.push(`/scan?room=${roomCode}`)} />
       </div>
 
       {/* Quick Stats Cards - Mobile */}
