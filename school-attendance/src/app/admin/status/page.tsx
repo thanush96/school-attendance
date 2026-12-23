@@ -77,7 +77,7 @@ export default function LiveStatusPage() {
             purpose: v.purpose,
             notes: v.notes,
             started_at: v.started_at,
-            classroom_name: (v.classrooms as Record<string, string>)?.display_name || v.room_code,
+            classroom_name: (v.classrooms as unknown as Record<string, string>)?.display_name || v.room_code,
           });
         } else {
           setActiveVisit(null);

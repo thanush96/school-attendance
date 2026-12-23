@@ -8,7 +8,9 @@ const withSerwist = withSerwistInit({
 
 const nextConfig = {
   reactStrictMode: true,
-  allowedDevOrigins: ['192.168.8.197', 'localhost'],
+  ...(process.env.NODE_ENV === 'development' && {
+    allowedDevOrigins: ['192.168.8.197', 'localhost'],
+  }),
   turbopack: {
     rules: {
       '*.css': {
