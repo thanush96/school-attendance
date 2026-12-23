@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(npx supabase:*)",
-      "Bash(npm list:*)",
-      "Bash(npm run:*)"
-    ]
-  }
-}
