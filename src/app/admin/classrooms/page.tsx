@@ -112,7 +112,7 @@ export default function ClassroomsPage() {
     e.preventDefault();
     if (!showEdit || isSaving) return;
     setIsSaving(true);
-    await fetch('/api/classrooms', {
+    const res = await fetch('/api/classrooms', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -122,21 +122,33 @@ export default function ClassroomsPage() {
         room_code: editForm.room_code,
         display_name: editForm.display_name,
         section: editForm.section,
+        _old_room_code: showEdit.room_code,
       }),
     });
-    setShowEdit(null);
+    if (res.ok) {
+      setShowEdit(null);
+      fetchData();
+    } else {
+      const data = await res.json();
+      alert(data.error || 'Failed to update classroom');
+    }
     setIsSaving(false);
-    fetchData();
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this classroom?')) return;
-    await fetch('/api/classrooms', {
+    const classroom = classrooms.find(c => c.id === id);
+    if (!confirm(`Delete "${classroom?.display_name || 'this classroom'}"?\n\nThis will also remove any timetable slots, attendance logs, and visit logs linked to this classroom.`)) return;
+    const res = await fetch('/api/classrooms', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),
     });
-    fetchData();
+    if (res.ok) {
+      fetchData();
+    } else {
+      const data = await res.json();
+      alert(data.error || 'Failed to delete classroom');
+    }
   };
 
   const getTeacherName = (id: string | null) => {
