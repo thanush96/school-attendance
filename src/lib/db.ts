@@ -51,6 +51,7 @@ export interface CachedPeriod {
   label: string;
   start_time: string;
   end_time: string;
+  is_break: boolean;
 }
 
 export interface SyncQueueItem {

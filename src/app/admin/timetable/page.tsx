@@ -4,7 +4,28 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Profile, Classroom, TimetableSlot, PeriodSchedule, Subject } from '@/lib/types';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+const SHORT_DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr'];
 const PERIODS = [1, 2, 3, 4, 5, 6, 7, 8];
+
+// Chronological row order for the aSc-style grid
+// break rows use their label; teaching rows use period_number
+type ScheduleRow =
+  | { type: 'break'; label: string; start_time: string; end_time: string }
+  | { type: 'period'; period_number: number };
+
+const SCHEDULE_ORDER: ScheduleRow[] = [
+  { type: 'break', label: 'Assembly', start_time: '07:30', end_time: '07:50' },
+  { type: 'period', period_number: 1 },
+  { type: 'break', label: 'Marking', start_time: '08:30', end_time: '08:35' },
+  { type: 'period', period_number: 2 },
+  { type: 'period', period_number: 3 },
+  { type: 'period', period_number: 4 },
+  { type: 'break', label: 'INTERVAL', start_time: '10:35', end_time: '10:50' },
+  { type: 'period', period_number: 5 },
+  { type: 'period', period_number: 6 },
+  { type: 'period', period_number: 7 },
+  { type: 'period', period_number: 8 },
+];
 
 // Color palette for subjects
 const SUBJECT_COLORS: Record<string, string> = {};
@@ -28,6 +49,12 @@ function getSubjectColor(subject: string): string {
     colorIndex++;
   }
   return SUBJECT_COLORS[subject];
+}
+
+function formatTime(t: string): string {
+  if (!t) return '';
+  const [h, m] = t.split(':').map(Number);
+  return `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')}`;
 }
 
 type ViewMode = 'class' | 'teacher' | 'weekly';
@@ -55,14 +82,14 @@ export default function TimetablePage() {
   // Selections
   const [selectedClassroom, setSelectedClassroom] = useState('');
   const [selectedTeacher, setSelectedTeacher] = useState('');
-  const [selectedDay, setSelectedDay] = useState(1); // For weekly grid view
+  const [selectedDay, setSelectedDay] = useState(1);
 
   // Modal
   const [modalOpen, setModalOpen] = useState(false);
   const [modalData, setModalData] = useState<SlotModalData | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Fetch classrooms, teachers, subjects, and period schedules on mount
+  // Fetch base data on mount
   useEffect(() => {
     async function fetchBaseData() {
       const [crRes, tRes, psRes, subRes] = await Promise.all([
@@ -92,14 +119,18 @@ export default function TimetablePage() {
     fetchBaseData();
   }, []);
 
+  // Teaching-only period schedules (excludes breaks)
+  const teachingPeriods = useMemo(
+    () => periodSchedules.filter((ps) => !ps.is_break).sort((a, b) => a.period_number - b.period_number),
+    [periodSchedules]
+  );
+
   // Cascading logic for modal
   const selectedRoomGrade = useMemo(() => {
     if (!modalData?.room_code) return null;
     return classrooms.find(c => c.room_code === modalData.room_code)?.grade ?? null;
   }, [modalData?.room_code, classrooms]);
 
-  // Teachers filtered by classroom grade
-  // If no subjects data available, show all teachers (fallback)
   const filteredTeachers = useMemo(() => {
     if (!selectedRoomGrade) return teachers;
     if (allSubjects.length === 0) return teachers;
@@ -111,12 +142,10 @@ export default function TimetablePage() {
     });
   }, [selectedRoomGrade, teachers, allSubjects]);
 
-  // Subjects filtered by selected teacher's assigned subjects
   const filteredSubjects = useMemo(() => {
     if (!modalData?.teacher_id) return [];
     const teacher = teachers.find(t => t.id === modalData.teacher_id);
     if (!teacher) return [];
-    // Further filter by grade if classroom is selected
     if (selectedRoomGrade) {
       return teacher.subjects.filter(ts =>
         allSubjects.some(s => s.name === ts && s.grades.includes(selectedRoomGrade))
@@ -124,6 +153,13 @@ export default function TimetablePage() {
     }
     return teacher.subjects;
   }, [modalData?.teacher_id, selectedRoomGrade, teachers, allSubjects]);
+
+  // Auto-select subject when only one is available
+  useEffect(() => {
+    if (filteredSubjects.length === 1 && modalData && modalData.subject !== filteredSubjects[0]) {
+      setModalData(prev => prev ? { ...prev, subject: filteredSubjects[0] } : prev);
+    }
+  }, [filteredSubjects, modalData?.teacher_id]);
 
   const fetchSlots = useCallback(async () => {
     let url = '';
@@ -154,7 +190,7 @@ export default function TimetablePage() {
   }, [fetchSlots]);
 
   function getPeriodTime(periodNum: number): { start_time: string; end_time: string } {
-    const ps = periodSchedules.find((p) => p.period_number === periodNum);
+    const ps = teachingPeriods.find((p) => p.period_number === periodNum);
     return ps ? { start_time: ps.start_time, end_time: ps.end_time } : { start_time: '', end_time: '' };
   }
 
@@ -254,9 +290,8 @@ export default function TimetablePage() {
     return classrooms.find((c) => c.room_code === code)?.display_name ?? code;
   }
 
-  // Render cell content
+  // Render a teaching cell
   function renderCell(slot: TimetableSlot | undefined, day: number, period: number, roomCode?: string) {
-    const times = getPeriodTime(period);
     if (!slot) {
       return (
         <td
@@ -273,7 +308,7 @@ export default function TimetablePage() {
       <td
         key={`${day}-${period}-${roomCode ?? ''}`}
         onClick={() => handleCellClick(day, period, roomCode)}
-        className={`border border-slate-200 p-1.5 cursor-pointer hover:opacity-80 transition-opacity min-w-[120px]`}
+        className="border border-slate-200 p-1.5 cursor-pointer hover:opacity-80 transition-opacity min-w-[120px]"
       >
         <div className={`rounded-md p-2 border ${colorClass} text-xs`}>
           <div className="font-semibold truncate">{slot.subject}</div>
@@ -286,13 +321,69 @@ export default function TimetablePage() {
           {viewMode === 'weekly' && (
             <div className="text-[11px] opacity-75 truncate mt-0.5">{slot.teacher_name || getTeacherName(slot.teacher_id)}</div>
           )}
-          {times.start_time && (
-            <div className="text-[10px] opacity-50 mt-0.5">
-              {times.start_time} - {times.end_time}
-            </div>
-          )}
         </div>
       </td>
+    );
+  }
+
+  // Render a break row (Assembly / Marking / INTERVAL) spanning all day columns
+  function renderBreakRow(row: { label: string; start_time: string; end_time: string }, colSpan: number) {
+    return (
+      <tr key={`break-${row.label}`} className="bg-slate-50/80">
+        <td className="border border-slate-200 px-3 py-1.5 bg-slate-100">
+          <div className="font-semibold text-xs text-slate-500 uppercase tracking-wide">{row.label}</div>
+          <div className="text-[10px] text-slate-400">{formatTime(row.start_time)} - {formatTime(row.end_time)}</div>
+        </td>
+        <td
+          colSpan={colSpan}
+          className="border border-slate-200 px-4 py-1.5 text-center text-xs text-slate-400 italic bg-slate-50/60"
+        >
+          {row.label}
+        </td>
+      </tr>
+    );
+  }
+
+  // Render a teaching period row for class/teacher view
+  function renderPeriodRow(period: number) {
+    const times = getPeriodTime(period);
+    return (
+      <tr key={`period-${period}`}>
+        <td className="border border-slate-200 px-3 py-2 bg-slate-50">
+          <div className="font-semibold text-sm text-slate-700">{period}</div>
+          {times.start_time && (
+            <div className="text-[10px] text-slate-400">
+              {formatTime(times.start_time)} - {formatTime(times.end_time)}
+            </div>
+          )}
+        </td>
+        {DAYS.map((_, dayIdx) => {
+          const day = dayIdx + 1;
+          const slot = getSlot(day, period);
+          return renderCell(slot, day, period);
+        })}
+      </tr>
+    );
+  }
+
+  // Render a teaching period row for the weekly grid (classrooms as columns)
+  function renderWeeklyPeriodRow(period: number) {
+    const times = getPeriodTime(period);
+    return (
+      <tr key={`period-${period}`}>
+        <td className="border border-slate-200 px-3 py-2 bg-slate-50 sticky left-0 z-10">
+          <div className="font-semibold text-sm text-slate-700">{period}</div>
+          {times.start_time && (
+            <div className="text-[10px] text-slate-400">
+              {formatTime(times.start_time)} - {formatTime(times.end_time)}
+            </div>
+          )}
+        </td>
+        {classrooms.map((cr) => {
+          const slot = getSlot(selectedDay, period, cr.room_code);
+          return renderCell(slot, selectedDay, period, cr.room_code);
+        })}
+      </tr>
     );
   }
 
@@ -397,59 +488,44 @@ export default function TimetablePage() {
         </div>
       )}
 
-      {/* Class View / Teacher View Table: Days as columns, Periods as rows */}
+      {/* Class View / Teacher View: aSc-style grid */}
       {!loading && (viewMode === 'class' ? selectedClassroom : viewMode === 'teacher' ? selectedTeacher : false) && (
         <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-sm">
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-slate-50">
-                <th className="border border-slate-200 px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[80px]">
-                  Period
+                <th className="border border-slate-200 px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[100px]">
+                  Period / Time
                 </th>
-                {DAYS.map((day) => (
+                {SHORT_DAYS.map((day, i) => (
                   <th
                     key={day}
                     className="border border-slate-200 px-3 py-3 text-center text-xs font-semibold text-slate-600 uppercase tracking-wide"
                   >
-                    {day}
+                    {DAYS[i]}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {PERIODS.map((period) => {
-                const times = getPeriodTime(period);
-                return (
-                  <tr key={period}>
-                    <td className="border border-slate-200 px-3 py-2 bg-slate-50">
-                      <div className="font-semibold text-sm text-slate-700">P{period}</div>
-                      {times.start_time && (
-                        <div className="text-[10px] text-slate-400">
-                          {times.start_time}
-                        </div>
-                      )}
-                    </td>
-                    {DAYS.map((_, dayIdx) => {
-                      const day = dayIdx + 1;
-                      const slot = getSlot(day, period);
-                      return renderCell(slot, day, period);
-                    })}
-                  </tr>
-                );
-              })}
+              {SCHEDULE_ORDER.map((row) =>
+                row.type === 'break'
+                  ? renderBreakRow(row, 5)
+                  : renderPeriodRow(row.period_number)
+              )}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* Weekly Grid View: Classrooms as columns, Periods as rows, for a single day */}
+      {/* Weekly Grid View: Classrooms as columns */}
       {!loading && viewMode === 'weekly' && (
         <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-sm">
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-slate-50">
-                <th className="border border-slate-200 px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[80px] sticky left-0 bg-slate-50 z-10">
-                  Period
+                <th className="border border-slate-200 px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[100px] sticky left-0 bg-slate-50 z-10">
+                  Period / Time
                 </th>
                 {classrooms.map((cr) => (
                   <th
@@ -462,25 +538,11 @@ export default function TimetablePage() {
               </tr>
             </thead>
             <tbody>
-              {PERIODS.map((period) => {
-                const times = getPeriodTime(period);
-                return (
-                  <tr key={period}>
-                    <td className="border border-slate-200 px-3 py-2 bg-slate-50 sticky left-0 z-10">
-                      <div className="font-semibold text-sm text-slate-700">P{period}</div>
-                      {times.start_time && (
-                        <div className="text-[10px] text-slate-400">
-                          {times.start_time}
-                        </div>
-                      )}
-                    </td>
-                    {classrooms.map((cr) => {
-                      const slot = getSlot(selectedDay, period, cr.room_code);
-                      return renderCell(slot, selectedDay, period, cr.room_code);
-                    })}
-                  </tr>
-                );
-              })}
+              {SCHEDULE_ORDER.map((row) =>
+                row.type === 'break'
+                  ? renderBreakRow(row, classrooms.length)
+                  : renderWeeklyPeriodRow(row.period_number)
+              )}
             </tbody>
           </table>
         </div>
@@ -499,36 +561,20 @@ export default function TimetablePage() {
               </p>
             </div>
             <div className="px-6 py-4 space-y-4">
-              {/* Day of Week */}
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Day of Week</label>
-                <select
-                  value={modalData.day_of_week}
-                  onChange={(e) => setModalData({ ...modalData, day_of_week: Number(e.target.value) })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {DAYS.map((d, i) => (
-                    <option key={i + 1} value={i + 1}>{d}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Period Number */}
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Period Number</label>
-                <select
-                  value={modalData.period_number}
-                  onChange={(e) => {
-                    const pn = Number(e.target.value);
-                    const times = getPeriodTime(pn);
-                    setModalData({ ...modalData, period_number: pn, start_time: times.start_time, end_time: times.end_time });
-                  }}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {PERIODS.map((p) => (
-                    <option key={p} value={p}>Period {p}</option>
-                  ))}
-                </select>
+              {/* Day + Period (read-only) */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Day of Week</label>
+                  <div className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 font-medium">
+                    {DAYS[modalData.day_of_week - 1]}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Period</label>
+                  <div className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 font-medium">
+                    Period {modalData.period_number}
+                  </div>
+                </div>
               </div>
 
               {/* Classroom (Step 1) */}
@@ -538,7 +584,12 @@ export default function TimetablePage() {
                 </label>
                 <select
                   value={modalData.room_code}
-                  onChange={(e) => setModalData({ ...modalData, room_code: e.target.value, teacher_id: '', subject: '' })}
+                  onChange={(e) => setModalData({
+                    ...modalData,
+                    room_code: e.target.value,
+                    teacher_id: viewMode === 'teacher' ? modalData.teacher_id : '',
+                    subject: '',
+                  })}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">-- Select classroom --</option>
@@ -550,27 +601,36 @@ export default function TimetablePage() {
                 </select>
               </div>
 
-              {/* Teacher (Step 2 - filtered by classroom grade) */}
+              {/* Teacher (Step 2) */}
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
-                  2. Teacher {selectedRoomGrade && <span className="text-slate-400">({filteredTeachers.length} available for Grade {selectedRoomGrade})</span>}
+                  2. Teacher {viewMode !== 'teacher' && selectedRoomGrade && <span className="text-slate-400">({filteredTeachers.length} available for Grade {selectedRoomGrade})</span>}
                 </label>
-                <select
-                  value={modalData.teacher_id}
-                  onChange={(e) => setModalData({ ...modalData, teacher_id: e.target.value, subject: '' })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  disabled={!modalData.room_code}
-                >
-                  <option value="">{modalData.room_code ? '-- Select teacher --' : '-- Select classroom first --'}</option>
-                  {filteredTeachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.full_name} ({t.staff_id}) — {t.subjects.length} subject(s)
-                    </option>
-                  ))}
-                </select>
+                {viewMode === 'teacher' && selectedTeacher ? (
+                  <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                      Locked
+                    </span>
+                    <span className="text-sm text-slate-800 font-medium">{getTeacherName(selectedTeacher)}</span>
+                  </div>
+                ) : (
+                  <select
+                    value={modalData.teacher_id}
+                    onChange={(e) => setModalData({ ...modalData, teacher_id: e.target.value, subject: '' })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={!modalData.room_code}
+                  >
+                    <option value="">{modalData.room_code ? '-- Select teacher --' : '-- Select classroom first --'}</option>
+                    {filteredTeachers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.full_name} ({t.staff_id}) — {t.subjects.length} subject(s)
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
-              {/* Subject (Step 3 - filtered by teacher's subjects + grade) */}
+              {/* Subject (Step 3) */}
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
                   3. Subject {modalData.teacher_id && <span className="text-slate-400">({filteredSubjects.length} available)</span>}
@@ -599,25 +659,19 @@ export default function TimetablePage() {
                 )}
               </div>
 
-              {/* Times */}
+              {/* Times (read-only) */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">Start Time</label>
-                  <input
-                    type="time"
-                    value={modalData.start_time}
-                    onChange={(e) => setModalData({ ...modalData, start_time: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
+                  <div className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700">
+                    {modalData.start_time || '—'}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">End Time</label>
-                  <input
-                    type="time"
-                    value={modalData.end_time}
-                    onChange={(e) => setModalData({ ...modalData, end_time: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
+                  <div className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700">
+                    {modalData.end_time || '—'}
+                  </div>
                 </div>
               </div>
             </div>
@@ -644,7 +698,7 @@ export default function TimetablePage() {
                 </button>
                 <button
                   onClick={handleSave}
-                  disabled={saving || !modalData.room_code || !modalData.teacher_id || !modalData.subject}
+                  disabled={saving || !modalData.room_code || !modalData.teacher_id || !modalData.subject || !modalData.start_time || !modalData.end_time}
                   className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : modalData.slot ? 'Update' : 'Add Slot'}
