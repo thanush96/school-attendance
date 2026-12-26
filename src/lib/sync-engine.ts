@@ -30,6 +30,7 @@ export async function syncQueue(): Promise<{ synced: number; failed: number }> {
           p_duration_mins: item.duration_mins || null,
           p_lesson_note: item.lesson_note || null,
           p_status: item.status,
+          p_mismatch_reason: item.mismatch_reason || null,
         });
 
         if (error) {

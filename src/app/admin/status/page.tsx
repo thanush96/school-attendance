@@ -332,6 +332,18 @@ export default function LiveStatusPage() {
                       {log.period_type === 'double_period' && (
                         <span className="text-xs bg-purple-100 text-purple-700 px-2.5 py-1 rounded-full font-medium">Double</span>
                       )}
+                      {(log as unknown as Record<string, unknown>).mismatch_reason && (() => {
+                        const reason = String((log as unknown as Record<string, unknown>).mismatch_reason);
+                        const badges: { label: string; cls: string }[] = [];
+                        if (reason.includes('unapproved_grade')) badges.push({ label: 'Unapproved Grade', cls: 'bg-red-100 text-red-700' });
+                        if (reason.includes('timetable_mismatch')) badges.push({ label: 'Timetable Mismatch', cls: 'bg-orange-100 text-orange-700' });
+                        if (reason.includes('free_period')) badges.push({ label: 'Free Period', cls: 'bg-orange-100 text-orange-700' });
+                        if (reason.includes('swap')) badges.push({ label: 'Swap', cls: 'bg-cyan-100 text-cyan-700' });
+                        if (reason.includes('extra_class')) badges.push({ label: 'Extra Class', cls: 'bg-indigo-100 text-indigo-700' });
+                        if (reason.includes('practical')) badges.push({ label: 'Practical', cls: 'bg-teal-100 text-teal-700' });
+                        if (reason.includes('exam')) badges.push({ label: 'Exam', cls: 'bg-slate-200 text-slate-700' });
+                        return badges.map(b => <span key={b.label} className={`text-xs px-2.5 py-1 rounded-full font-medium ${b.cls}`}>{b.label}</span>);
+                      })()}
                     </div>
                     <div className="flex items-center justify-between pt-1 border-t border-slate-100">
                       <div className="flex items-center gap-1.5 text-xs text-slate-500">

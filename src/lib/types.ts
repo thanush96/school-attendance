@@ -71,6 +71,7 @@ export interface AttendanceLog {
   duration_mins: number | null;
   lesson_note: string | null;
   status: 'active' | 'completed' | 'auto_closed' | 'edited_by_admin';
+  mismatch_reason: string | null;
   synced_at: string;
   // Joined fields
   teacher_name?: string;

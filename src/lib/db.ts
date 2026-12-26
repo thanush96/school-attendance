@@ -65,6 +65,7 @@ export interface SyncQueueItem {
   check_out_at?: string;
   duration_mins?: number;
   lesson_note?: string;
+  mismatch_reason?: string;
   status: 'active' | 'completed';
   synced: number; // 0 = pending, 1 = synced
   created_at: string;

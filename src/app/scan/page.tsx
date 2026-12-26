@@ -2,11 +2,20 @@
 
 import { useEffect, useState, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { db, type CachedClassroom, type CachedPeriod, type ActiveSession } from '@/lib/db';
+import { db, type CachedClassroom, type CachedPeriod, type ActiveSession, type CachedTimetableSlot } from '@/lib/db';
 import { useProfile } from '@/lib/hooks/use-profile';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
 import { generateUUID, getCurrentPeriod, elapsedMinutes, formatTime } from '@/lib/utils';
-import { ArrowLeft, Check, Clock, AlertTriangle, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Check, Clock, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
+
+const MISMATCH_REASONS = [
+  { key: 'relief', label: 'Relief', desc: 'Covering an absent teacher' },
+  { key: 'swap', label: 'Swap', desc: 'Exchanged period with another teacher' },
+  { key: 'extra_class', label: 'Extra Class', desc: 'Revision / catch-up' },
+  { key: 'practical', label: 'Practical / Lab', desc: 'Lab or practical session' },
+  { key: 'exam', label: 'Exam / Supervision', desc: 'Exam duty' },
+  { key: 'other', label: 'Other', desc: '' },
+];
 
 export default function ScanPage() {
   return (
@@ -29,17 +38,24 @@ function ScanContent() {
   const [periods, setPeriods] = useState<CachedPeriod[]>([]);
   const [selectedSubject, setSelectedSubject] = useState('');
   const [isDouble, setIsDouble] = useState(false);
-  const [isRelief, setIsRelief] = useState(false);
   const [lessonNote, setLessonNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const lastTapRef = useRef(0);
 
-  // Conflict detection: existing active session in a DIFFERENT room
+  // Conflict detection
   const [conflictSession, setConflictSession] = useState<ActiveSession | null>(null);
   const [showConflict, setShowConflict] = useState(false);
 
-  // Load classroom and periods from IndexedDB
+  // Timetable & grade validation state
+  const [isApprovedGrade, setIsApprovedGrade] = useState(true);
+  const [approvedGradeNames, setApprovedGradeNames] = useState<string[]>([]);
+  const [timetableMatch, setTimetableMatch] = useState<'exact' | 'mismatch' | 'free' | null>(null);
+  const [scheduledSlot, setScheduledSlot] = useState<CachedTimetableSlot | null>(null);
+  const [mismatchReason, setMismatchReason] = useState('');
+  const needsReason = !isApprovedGrade || timetableMatch === 'mismatch' || timetableMatch === 'free';
+
+  // Load classroom, periods, timetable from IndexedDB
   useEffect(() => {
     async function load() {
       const rooms = await db.classrooms.where('room_code').equals(roomCode).toArray();
@@ -48,7 +64,6 @@ function ScanContent() {
       const p = await db.periods.orderBy('period_number').toArray();
       setPeriods(p);
 
-      // Check for active session in a different room
       if (action === 'checkin') {
         const allSessions = await db.activeSessions.toArray();
         const otherSession = allSessions.find(s => s.room_code !== roomCode);
@@ -61,17 +76,72 @@ function ScanContent() {
     load();
   }, [roomCode, action]);
 
-  // Auto-detect relief - only flag if approved_classes is populated and room is not in list
+  // Grade + Timetable validation (runs once classroom + profile are ready)
   useEffect(() => {
-    if (profile && classroom) {
-      const approved = profile.approved_classes || [];
-      if (approved.length > 0 && !approved.includes(classroom.room_code)) {
-        setIsRelief(true);
-      }
+    if (!profile || !classroom) return;
+
+    // 1. Approved Grade Check
+    const approved = profile.approved_classes || [];
+    if (approved.length > 0 && !approved.includes(classroom.room_code)) {
+      setIsApprovedGrade(false);
+      // Build friendly grade labels from approved room codes
+      db.classrooms.toArray().then(allRooms => {
+        const names = approved
+          .map(rc => allRooms.find(r => r.room_code === rc)?.display_name || rc)
+          .sort();
+        setApprovedGradeNames(names);
+      });
+      setMismatchReason('relief'); // default to relief for unapproved grade
+    } else {
+      setIsApprovedGrade(true);
     }
+
+    // 2. Timetable Match Check
+    const now = new Date();
+    const dayOfWeek = now.getDay(); // 0=Sun, 1=Mon...
+    if (dayOfWeek < 1 || dayOfWeek > 5) {
+      setTimetableMatch(null); // weekend, skip
+      return;
+    }
+
+    const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    db.periods.orderBy('period_number').toArray().then(allPeriods => {
+      const teachingPeriods = allPeriods.filter(p => !p.is_break);
+      const activePeriod = teachingPeriods.find(p => currentTime >= p.start_time && currentTime <= p.end_time);
+      if (!activePeriod) {
+        setTimetableMatch(null); // between periods / outside school hours
+        return;
+      }
+
+      db.timetableSlots.toArray().then(allSlots => {
+        const mySlots = allSlots.filter(s => s.teacher_id === profile.id);
+        const matchingSlot = mySlots.find(
+          s => s.day_of_week === dayOfWeek && s.period_number === activePeriod.period_number
+        );
+
+        if (!matchingSlot) {
+          // Free period — no class scheduled
+          setTimetableMatch('free');
+          if (isApprovedGrade) setMismatchReason('extra_class');
+        } else if (matchingSlot.room_code === roomCode) {
+          // Exact match!
+          setTimetableMatch('exact');
+          setScheduledSlot(matchingSlot);
+          setSelectedSubject(matchingSlot.subject); // pre-select subject
+          setMismatchReason(''); // no reason needed
+        } else {
+          // Different classroom
+          setTimetableMatch('mismatch');
+          setScheduledSlot(matchingSlot);
+          if (isApprovedGrade) setMismatchReason('swap');
+        }
+      });
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, classroom]);
 
-  const currentPeriod = getCurrentPeriod(periods);
+  const currentPeriod = getCurrentPeriod(periods.filter(p => !p.is_break));
 
   // Active session data for checkout
   const [activeSession, setActiveSession] = useState<{
@@ -134,15 +204,14 @@ function ScanContent() {
   };
 
   const handleCheckIn = async () => {
-    // Block duplicate taps within 60 seconds
     const now = Date.now();
     if (now - lastTapRef.current < 60000) return;
     lastTapRef.current = now;
 
     if (!selectedSubject || !profile) return;
+    if (needsReason && !mismatchReason) return;
     setLoading(true);
 
-    // Auto-close any existing active session in a different room
     if (conflictSession) {
       await autoCloseSession(conflictSession);
       setConflictSession(null);
@@ -151,9 +220,21 @@ function ScanContent() {
 
     const id = generateUUID();
     const checkInAt = new Date().toISOString();
-    const periodType = isRelief ? 'relief' : isDouble ? 'double_period' : 'regular';
+    const periodType = mismatchReason === 'relief' || !isApprovedGrade
+      ? 'relief'
+      : isDouble ? 'double_period' : 'regular';
 
-    // Save to sync queue
+    // Build mismatch_reason string for storage
+    let storedReason: string | undefined;
+    if (needsReason && mismatchReason) {
+      const parts: string[] = [];
+      if (!isApprovedGrade) parts.push('unapproved_grade');
+      if (timetableMatch === 'mismatch') parts.push('timetable_mismatch');
+      if (timetableMatch === 'free') parts.push('free_period');
+      parts.push(mismatchReason);
+      storedReason = parts.join(':');
+    }
+
     await db.syncQueue.put({
       id,
       type: 'checkin',
@@ -162,12 +243,12 @@ function ScanContent() {
       subject: selectedSubject,
       period_type: periodType,
       check_in_at: checkInAt,
+      mismatch_reason: storedReason,
       status: 'active',
       synced: 0,
       created_at: checkInAt,
     });
 
-    // Save active session
     await db.activeSessions.put({
       id,
       teacher_id: profile.id,
@@ -195,7 +276,6 @@ function ScanContent() {
       (new Date(checkOutAt).getTime() - new Date(session.check_in_at).getTime()) / 60000
     );
 
-    // Update sync queue with checkout data
     const existing = await db.syncQueue.get(sessionId);
     if (existing) {
       await db.syncQueue.update(sessionId, {
@@ -224,9 +304,7 @@ function ScanContent() {
       });
     }
 
-    // Remove active session
     await db.activeSessions.delete(sessionId);
-
     setSubmitted(true);
     setTimeout(() => router.push('/teacher'), 1500);
   };
@@ -251,13 +329,10 @@ function ScanContent() {
     return (
       <div className="min-h-screen bg-slate-50">
         <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-          <button onClick={() => router.back()} className="p-1">
-            <ArrowLeft size={20} />
-          </button>
+          <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
           <h1 className="font-semibold">Check Out</h1>
           <SyncStatusPill />
         </header>
-
         <main className="p-4 max-w-lg mx-auto space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-6">
             <h2 className="text-xl font-bold text-slate-900">{classroom?.display_name || roomCode}</h2>
@@ -267,35 +342,19 @@ function ScanContent() {
                 <span className="text-sm bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Relief</span>
               )}
             </div>
-
             <div className="mt-6 text-center">
-              <div className="text-4xl font-bold text-blue-600">
-                {elapsedMinutes(activeSession.check_in_at)} min
-              </div>
-              <p className="text-sm text-slate-500 mt-1">
-                Since {formatTime(activeSession.check_in_at)}
-              </p>
+              <div className="text-4xl font-bold text-blue-600">{elapsedMinutes(activeSession.check_in_at)} min</div>
+              <p className="text-sm text-slate-500 mt-1">Since {formatTime(activeSession.check_in_at)}</p>
             </div>
           </div>
-
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Lesson Topic / Syllabus Note (optional)
-            </label>
-            <textarea
-              value={lessonNote}
-              onChange={(e) => setLessonNote(e.target.value)}
-              rows={2}
+            <label className="block text-sm font-medium text-slate-700 mb-1">Lesson Topic / Syllabus Note (optional)</label>
+            <textarea value={lessonNote} onChange={(e) => setLessonNote(e.target.value)} rows={2}
               className="w-full px-4 py-3 border border-slate-300 rounded-xl text-base focus:ring-2 focus:ring-blue-500 outline-none resize-none"
-              placeholder="e.g., Completed Chapter 5 - Photosynthesis"
-            />
+              placeholder="e.g., Completed Chapter 5 - Photosynthesis" />
           </div>
-
-          <button
-            onClick={handleCheckOut}
-            disabled={loading}
-            className="w-full py-4 bg-red-600 text-white rounded-xl text-lg font-bold active:bg-red-700 disabled:opacity-50 transition-colors"
-          >
+          <button onClick={handleCheckOut} disabled={loading}
+            className="w-full py-4 bg-red-600 text-white rounded-xl text-lg font-bold active:bg-red-700 disabled:opacity-50 transition-colors">
             {loading ? 'Checking Out...' : 'Check Out'}
           </button>
         </main>
@@ -312,14 +371,12 @@ function ScanContent() {
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-        <button onClick={() => router.back()} className="p-1">
-          <ArrowLeft size={20} />
-        </button>
+        <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
         <h1 className="font-semibold">Check In</h1>
         <SyncStatusPill />
       </header>
 
-      <main className="p-4 max-w-lg mx-auto space-y-6">
+      <main className="p-4 max-w-lg mx-auto space-y-4">
         {/* Active Session Conflict Warning */}
         {showConflict && conflictSession && (
           <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4">
@@ -331,19 +388,12 @@ function ScanContent() {
                   You are currently checked in at <strong>{conflictSession.display_name}</strong> ({conflictSession.subject}) since {formatTime(conflictSession.check_in_at)} ({elapsedMinutes(conflictSession.check_in_at)} min ago).
                 </p>
                 <div className="flex gap-2 mt-3">
-                  <button
-                    onClick={() => {
-                      setShowConflict(false);
-                      // Keep conflictSession so handleCheckIn auto-closes it
-                    }}
-                    className="flex-1 py-2 bg-amber-600 text-white rounded-lg text-xs font-semibold active:bg-amber-700"
-                  >
+                  <button onClick={() => setShowConflict(false)}
+                    className="flex-1 py-2 bg-amber-600 text-white rounded-lg text-xs font-semibold active:bg-amber-700">
                     Close previous & check in here
                   </button>
-                  <button
-                    onClick={() => router.back()}
-                    className="flex-1 py-2 border border-amber-300 text-amber-700 rounded-lg text-xs font-semibold active:bg-amber-100"
-                  >
+                  <button onClick={() => router.back()}
+                    className="flex-1 py-2 border border-amber-300 text-amber-700 rounded-lg text-xs font-semibold active:bg-amber-100">
                     Cancel
                   </button>
                 </div>
@@ -353,23 +403,98 @@ function ScanContent() {
         )}
 
         {/* Classroom Info */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-6">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <h2 className="text-xl font-bold text-slate-900">{classroom?.display_name || roomCode}</h2>
-
-          {isRelief && (
-            <div className="mt-3 flex items-center gap-2 text-amber-700 bg-amber-50 px-3 py-2 rounded-lg">
-              <AlertTriangle size={16} />
-              <span className="text-sm font-medium">Relief / Substitute Period</span>
-            </div>
-          )}
-
           {currentPeriod && (
-            <div className="mt-3 flex items-center gap-2 text-slate-600">
-              <Clock size={16} />
+            <div className="mt-2 flex items-center gap-2 text-slate-600">
+              <Clock size={15} />
               <span className="text-sm">{currentPeriod.label}</span>
             </div>
           )}
         </div>
+
+        {/* Timetable Match Banner */}
+        {timetableMatch === 'exact' && scheduledSlot && (
+          <div className="bg-green-50 border border-green-200 rounded-xl p-3 flex items-start gap-2.5">
+            <CheckCircle2 size={18} className="text-green-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-green-800">Matches Timetable</p>
+              <p className="text-xs text-green-700 mt-0.5">
+                Period {scheduledSlot.period_number} &middot; {scheduledSlot.subject} &middot; {scheduledSlot.classroom_display_name || scheduledSlot.room_code}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {timetableMatch === 'mismatch' && scheduledSlot && (
+          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex items-start gap-2.5">
+            <AlertTriangle size={18} className="text-amber-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800">Timetable Mismatch</p>
+              <p className="text-xs text-amber-700 mt-0.5">
+                You are scheduled for <strong>{scheduledSlot.classroom_display_name || scheduledSlot.room_code}</strong> ({scheduledSlot.subject}) right now, but scanned <strong>{classroom?.display_name || roomCode}</strong>.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {timetableMatch === 'free' && (
+          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex items-start gap-2.5">
+            <AlertTriangle size={18} className="text-amber-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800">No Class Scheduled</p>
+              <p className="text-xs text-amber-700 mt-0.5">
+                You have no class scheduled in your timetable for {currentPeriod?.label || 'this period'}.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Unapproved Grade Warning */}
+        {!isApprovedGrade && (
+          <div className="bg-red-50 border border-red-300 rounded-xl p-3 flex items-start gap-2.5">
+            <AlertCircle size={18} className="text-red-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-red-800">Grade Not Assigned to You</p>
+              <p className="text-xs text-red-700 mt-0.5">
+                You are not approved for <strong>{classroom?.display_name || roomCode}</strong>.
+                {approvedGradeNames.length > 0
+                  ? <> Your assigned grades: <strong>{approvedGradeNames.join(', ')}</strong>.</>
+                  : <> No grades assigned to your profile.</>}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Reason Chips (required when mismatch or unapproved grade) */}
+        {needsReason && (
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-2">
+              Reason for this session <span className="text-red-500">*</span>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {MISMATCH_REASONS.map(r => (
+                <button
+                  key={r.key}
+                  type="button"
+                  onClick={() => setMismatchReason(r.key)}
+                  className={`px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+                    mismatchReason === r.key
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-white border border-slate-300 text-slate-700 active:bg-slate-50'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            {mismatchReason && (
+              <p className="text-xs text-slate-500 mt-1.5">
+                {MISMATCH_REASONS.find(r => r.key === mismatchReason)?.desc}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Subject Selection */}
         <div>
@@ -408,7 +533,7 @@ function ScanContent() {
         {/* Check In Button */}
         <button
           onClick={handleCheckIn}
-          disabled={!selectedSubject || loading || showConflict}
+          disabled={!selectedSubject || loading || showConflict || (needsReason && !mismatchReason)}
           className="w-full py-4 bg-green-600 text-white rounded-xl text-lg font-bold active:bg-green-700 disabled:opacity-50 transition-colors"
         >
           {loading ? 'Checking In...' : 'Check In'}
@@ -448,7 +573,6 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
   const [loading, setLoading] = useState(false);
   const [, setTick] = useState(0);
 
-  // Tick for elapsed time
   useEffect(() => {
     if (phase !== 'active') return;
     const t = setInterval(() => setTick(n => n + 1), 5000);
@@ -496,7 +620,6 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
     }
   };
 
-  // Done state
   if (phase === 'done') {
     return (
       <div className="min-h-screen bg-green-50 flex items-center justify-center">
@@ -510,7 +633,6 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
     );
   }
 
-  // Active visit
   if (phase === 'active') {
     return (
       <div className="min-h-screen bg-[#F8FAFC]">
@@ -521,7 +643,6 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
           </div>
           <span className="text-xs text-[#64748B]">{classroom?.display_name || roomCode}</span>
         </header>
-
         <main className="p-4 max-w-lg mx-auto space-y-4">
           <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 text-center">
             <p className="text-xs text-[#64748B] uppercase tracking-wider font-semibold mb-1">{purpose}</p>
@@ -531,23 +652,14 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
               <p className="text-xs text-[#64748B] mt-1 tabular-nums">minutes &middot; since {formatTime(startedAt)}</p>
             </div>
           </div>
-
           <div>
             <label className="block text-sm font-medium text-[#0F172A] mb-1">Observation Remarks (optional)</label>
-            <textarea
-              value={remarks}
-              onChange={e => setRemarks(e.target.value)}
-              rows={3}
+            <textarea value={remarks} onChange={e => setRemarks(e.target.value)} rows={3}
               className="w-full px-4 py-3 border border-[#E2E8F0] rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none resize-none"
-              placeholder="e.g., Teacher was well-prepared, students engaged..."
-            />
+              placeholder="e.g., Teacher was well-prepared, students engaged..." />
           </div>
-
-          <button
-            onClick={handleEndVisit}
-            disabled={loading}
-            className="w-full py-4 bg-red-600 text-white rounded-xl text-lg font-bold active:bg-red-700 disabled:opacity-50 transition-colors"
-          >
+          <button onClick={handleEndVisit} disabled={loading}
+            className="w-full py-4 bg-red-600 text-white rounded-xl text-lg font-bold active:bg-red-700 disabled:opacity-50 transition-colors">
             {loading ? 'Ending Visit...' : 'End Visit'}
           </button>
         </main>
@@ -555,59 +667,38 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
     );
   }
 
-  // Start visit form
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between">
-        <button onClick={() => router.back()} className="p-1">
-          <ArrowLeft size={20} />
-        </button>
+        <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
         <h1 className="font-bold text-sm text-[#0F172A]">Classroom Visit</h1>
         <div className="w-8" />
       </header>
-
       <main className="p-4 max-w-lg mx-auto space-y-4">
         <div className="bg-white border border-[#E2E8F0] rounded-xl p-5">
           <p className="text-xs text-[#64748B] uppercase tracking-wider font-semibold mb-1">Visiting</p>
           <h2 className="text-xl font-bold text-[#0F172A]">{classroom?.display_name || roomCode}</h2>
           <p className="text-xs text-[#64748B] mt-1">{profile.title} {profile.full_name}</p>
         </div>
-
         <div>
           <label className="block text-sm font-medium text-[#0F172A] mb-2">Purpose of Visit</label>
           <div className="flex flex-wrap gap-2">
             {VISIT_PURPOSES.map(p => (
-              <button
-                key={p}
-                onClick={() => setPurpose(p)}
+              <button key={p} onClick={() => setPurpose(p)}
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                  purpose === p
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'bg-white border border-[#E2E8F0] text-[#64748B] active:bg-slate-50'
-                }`}
-              >
-                {p}
-              </button>
+                  purpose === p ? 'bg-[#1D4ED8] text-white' : 'bg-white border border-[#E2E8F0] text-[#64748B] active:bg-slate-50'
+                }`}>{p}</button>
             ))}
           </div>
         </div>
-
         <div>
           <label className="block text-sm font-medium text-[#0F172A] mb-1">Notes (optional)</label>
-          <textarea
-            value={notes}
-            onChange={e => setNotes(e.target.value)}
-            rows={2}
+          <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2}
             className="w-full px-4 py-3 border border-[#E2E8F0] rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none resize-none"
-            placeholder="e.g., Observing Grade 7 Tamil period..."
-          />
+            placeholder="e.g., Observing Grade 7 Tamil period..." />
         </div>
-
-        <button
-          onClick={handleStartVisit}
-          disabled={loading}
-          className="w-full py-4 bg-[#059669] text-white rounded-xl text-lg font-bold active:bg-emerald-700 disabled:opacity-50 transition-colors"
-        >
+        <button onClick={handleStartVisit} disabled={loading}
+          className="w-full py-4 bg-[#059669] text-white rounded-xl text-lg font-bold active:bg-emerald-700 disabled:opacity-50 transition-colors">
           {loading ? 'Starting...' : 'Start Visit'}
         </button>
       </main>

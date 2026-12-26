@@ -119,6 +119,7 @@ export default function LogsPage() {
       'Duration (Mins)': l.duration_mins || '',
       'Lesson Note': l.lesson_note || '',
       Status: l.status,
+      'Mismatch Reason': l.mismatch_reason || '',
     }));
 
     // Sheet 2: Teacher Workload
@@ -264,13 +265,26 @@ export default function LogsPage() {
                   <td className="px-4 lg:px-5 py-3 text-slate-700">{l.teacher_name}</td>
                   <td className="px-4 lg:px-5 py-3 text-slate-700">{l.subject}</td>
                   <td className="px-4 lg:px-5 py-3">
-                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                      l.period_type === 'relief' ? 'bg-amber-100 text-amber-700' :
-                      l.period_type === 'double_period' ? 'bg-purple-100 text-purple-700' :
-                      'bg-blue-100 text-blue-700'
-                    }`}>
-                      {l.period_type === 'double_period' ? 'Double' : l.period_type === 'relief' ? 'Relief' : 'Regular'}
-                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                        l.period_type === 'relief' ? 'bg-amber-100 text-amber-700' :
+                        l.period_type === 'double_period' ? 'bg-purple-100 text-purple-700' :
+                        'bg-blue-100 text-blue-700'
+                      }`}>
+                        {l.period_type === 'double_period' ? 'Double' : l.period_type === 'relief' ? 'Relief' : 'Regular'}
+                      </span>
+                      {l.mismatch_reason && (() => {
+                        const r = l.mismatch_reason;
+                        const badges: { label: string; cls: string }[] = [];
+                        if (r.includes('unapproved_grade')) badges.push({ label: 'Unapproved Grade', cls: 'bg-red-100 text-red-700' });
+                        if (r.includes('timetable_mismatch')) badges.push({ label: 'Mismatch', cls: 'bg-orange-100 text-orange-700' });
+                        if (r.includes('free_period')) badges.push({ label: 'Free Period', cls: 'bg-orange-100 text-orange-700' });
+                        if (r.includes('swap')) badges.push({ label: 'Swap', cls: 'bg-cyan-100 text-cyan-700' });
+                        if (r.includes('extra_class')) badges.push({ label: 'Extra', cls: 'bg-indigo-100 text-indigo-700' });
+                        if (r.includes('exam')) badges.push({ label: 'Exam', cls: 'bg-slate-200 text-slate-700' });
+                        return badges.map(b => <span key={b.label} className={`px-2 py-0.5 rounded-full text-xs font-medium ${b.cls}`}>{b.label}</span>);
+                      })()}
+                    </div>
                   </td>
                   <td className="px-4 lg:px-5 py-3 text-slate-700 whitespace-nowrap">{new Date(l.check_in_at).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' })}</td>
                   <td className="px-4 lg:px-5 py-3 whitespace-nowrap">
