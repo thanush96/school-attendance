@@ -392,10 +392,10 @@ function QRPrintSheet({ classrooms, onClose }: { classrooms: Classroom[]; onClos
             <div className="pb-4 w-full max-w-lg text-center space-y-3">
               <p className="text-base font-bold text-slate-900">வருகைப்பதிவை மேற்கொள்ளும் வழிமுறைகள்</p>
               <p className="text-sm text-slate-700 leading-relaxed">
-                வகுப்பிற்குள் நுழையும் போது செயலியைத் திறந்து QR குறியீட்டை Scan செய்து உள்ள நுழையவும்
+                வகுப்பிற்குள் நுழையும்போது செயலியைத் திறந்து QR குறியீட்டை Scan செய்து உள்நுழையவும்
               </p>
               <p className="text-sm text-slate-700 leading-relaxed">
-                வகுப்பு முடிந்ததும் செயலில் உள்ள அமர்வை முடித்துவிட்டு Checkout செய்யவும்
+                வகுப்பு முடிந்ததும் செயலில் உள்ள அமர்வை முடித்து Checkout செய்யவும்
               </p>
             </div>
           </div>
