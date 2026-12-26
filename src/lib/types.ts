@@ -76,6 +76,7 @@ export interface AttendanceLog {
   // Joined fields
   teacher_name?: string;
   teacher_staff_id?: string;
+  teacher_title?: string;
   classroom_display_name?: string;
   grade?: number;
 }

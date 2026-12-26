@@ -163,11 +163,14 @@ export default function UsersPage() {
 
   useEffect(() => {
     fetch('/api/subjects').then(r => r.json()).then(setAllSubjects);
-    fetch('/api/classrooms').then(r => r.json()).then((data: unknown[]) => {
-      setAllClassrooms((Array.isArray(data) ? data : []).map((c: Record<string, unknown>) => ({
-        room_code: c.room_code as string,
-        grade: c.grade as number,
-      })));
+    fetch('/api/classrooms').then(r => r.json()).then((data: unknown) => {
+      setAllClassrooms((Array.isArray(data) ? data : []).flatMap((c: unknown) => {
+        if (!c || typeof c !== 'object') return [];
+        const classroom = c as Record<string, unknown>;
+        return typeof classroom.room_code === 'string' && typeof classroom.grade === 'number'
+          ? [{ room_code: classroom.room_code, grade: classroom.grade }]
+          : [];
+      }));
     });
   }, []);
 

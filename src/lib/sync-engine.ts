@@ -144,11 +144,19 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
       for (const log of serverActive) {
         const exists = await db.activeSessions.get(log.id);
         if (!exists) {
+          const classrooms = log.classrooms as unknown;
+          const classroom = (Array.isArray(classrooms) ? classrooms[0] : classrooms) as
+            | Record<string, unknown>
+            | null
+            | undefined;
+          const displayName = typeof classroom?.display_name === 'string'
+            ? classroom.display_name
+            : log.room_code;
           await db.activeSessions.put({
             id: log.id,
             teacher_id: log.teacher_id,
             room_code: log.room_code,
-            display_name: (log.classrooms as Record<string, string>)?.display_name || log.room_code,
+            display_name: displayName,
             subject: log.subject,
             period_type: log.period_type as 'regular' | 'relief' | 'double_period',
             check_in_at: log.check_in_at,

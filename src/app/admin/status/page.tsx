@@ -332,8 +332,8 @@ export default function LiveStatusPage() {
                       {log.period_type === 'double_period' && (
                         <span className="text-xs bg-purple-100 text-purple-700 px-2.5 py-1 rounded-full font-medium">Double</span>
                       )}
-                      {(log as unknown as Record<string, unknown>).mismatch_reason && (() => {
-                        const reason = String((log as unknown as Record<string, unknown>).mismatch_reason);
+                      {log.mismatch_reason && (() => {
+                        const reason = log.mismatch_reason;
                         const badges: { label: string; cls: string }[] = [];
                         if (reason.includes('unapproved_grade')) badges.push({ label: 'Unapproved Grade', cls: 'bg-red-100 text-red-700' });
                         if (reason.includes('timetable_mismatch')) badges.push({ label: 'Timetable Mismatch', cls: 'bg-orange-100 text-orange-700' });
