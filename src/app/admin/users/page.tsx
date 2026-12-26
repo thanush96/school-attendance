@@ -32,6 +32,8 @@ export default function UsersPage() {
   const [tTotal, setTTotal] = useState(0);
   const [tSearch, setTSearch] = useState('');
   const [tShowDeleted, setTShowDeleted] = useState(false);
+  const [tSortBy, setTSortBy] = useState('staff_id');
+  const [tSortDir, setTSortDir] = useState<'asc' | 'desc'>('asc');
 
   // ── Admins & Principals tab state ──
   const [aUsers, setAUsers] = useState<Profile[]>([]);
@@ -44,6 +46,7 @@ export default function UsersPage() {
 
   // ── Shared state ──
   const [allSubjects, setAllSubjects] = useState<SubjectDef[]>([]);
+  const [allClassrooms, setAllClassrooms] = useState<{ room_code: string; grade: number }[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
   // Modals
@@ -109,18 +112,29 @@ export default function UsersPage() {
         page: String(tPage),
         pageSize: String(tPageSize),
         showDeleted: String(tShowDeleted),
+        sortBy: tSortBy,
+        sortDir: tSortDir,
       });
       if (tSearch.trim()) params.set('search', tSearch.trim());
       const res = await fetch(`/api/admin/users?${params}`);
       if (res.ok) {
         const result = await res.json();
-        setTUsers(result.data);
+        let users = result.data as Profile[];
+        // Numeric sort for staff_id on client side (Supabase sorts as text)
+        if (tSortBy === 'staff_id') {
+          users = users.sort((a, b) => {
+            const na = parseInt(a.staff_id) || 0;
+            const nb = parseInt(b.staff_id) || 0;
+            return tSortDir === 'asc' ? na - nb : nb - na;
+          });
+        }
+        setTUsers(users);
         setTTotal(result.total);
       }
     } finally {
       setTLoading(false);
     }
-  }, [tPage, tPageSize, tShowDeleted, tSearch]);
+  }, [tPage, tPageSize, tShowDeleted, tSearch, tSortBy, tSortDir]);
 
   // ── Fetch admins & principals ──
   const fetchAdmins = useCallback(async () => {
@@ -149,11 +163,50 @@ export default function UsersPage() {
 
   useEffect(() => {
     fetch('/api/subjects').then(r => r.json()).then(setAllSubjects);
+    fetch('/api/classrooms').then(r => r.json()).then((data: unknown[]) => {
+      setAllClassrooms((Array.isArray(data) ? data : []).map((c: Record<string, unknown>) => ({
+        room_code: c.room_code as string,
+        grade: c.grade as number,
+      })));
+    });
   }, []);
 
-  // Reset page to 1 when search or showDeleted changes
-  useEffect(() => { setTPage(1); }, [tSearch, tShowDeleted]);
+  // Reset page to 1 when search, showDeleted, or sort changes
+  useEffect(() => { setTPage(1); }, [tSearch, tShowDeleted, tSortBy, tSortDir]);
   useEffect(() => { setAPage(1); }, [aSearch, aShowDeleted]);
+
+  // Sort toggle for teacher table headers
+  const handleTeacherSort = (col: string) => {
+    if (tSortBy === col) {
+      setTSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setTSortBy(col);
+      setTSortDir('asc');
+    }
+  };
+
+  const SortArrow = ({ col }: { col: string }) => (
+    <span className="ml-1 inline-block w-3 text-[10px]">
+      {tSortBy === col ? (tSortDir === 'asc' ? '↑' : '↓') : ''}
+    </span>
+  );
+
+  // Helper: map selected grade numbers to classroom room_codes
+  const gradesToRoomCodes = (grades: number[]): string[] => {
+    return allClassrooms
+      .filter(c => grades.includes(c.grade))
+      .map(c => c.room_code);
+  };
+
+  // Helper: infer grade numbers from room_codes
+  const roomCodesToGrades = (roomCodes: string[]): number[] => {
+    const grades = new Set<number>();
+    roomCodes.forEach(rc => {
+      const c = allClassrooms.find(cl => cl.room_code === rc);
+      if (c) grades.add(c.grade);
+    });
+    return Array.from(grades).sort((a, b) => a - b);
+  };
 
   // Helper: get subjects filtered by selected grades
   const getFilteredSubjects = (selectedGrades: number[]) => {
@@ -185,7 +238,7 @@ export default function UsersPage() {
         body: JSON.stringify({
           ...form,
           subjects: createSelectedSubjects,
-          approved_classes: [],
+          approved_classes: gradesToRoomCodes(createSelectedGrades),
         }),
       });
       if (res.ok) {
@@ -217,8 +270,10 @@ export default function UsersPage() {
       });
       setEditSelectedSubjects([...showEdit.subjects]);
       setEditApprovedClasses(showEdit.approved_classes.join(', '));
-      const inferred = inferGradesFromSubjects(showEdit.subjects);
-      setEditSelectedGrades(inferred);
+      // Initialize grades from stored approved_classes (room_codes → grades)
+      // Fall back to inferring from subjects if approved_classes is empty (legacy data)
+      const storedGrades = roomCodesToGrades(showEdit.approved_classes);
+      setEditSelectedGrades(storedGrades.length > 0 ? storedGrades : inferGradesFromSubjects(showEdit.subjects));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showEdit, allSubjects]);
@@ -240,7 +295,7 @@ export default function UsersPage() {
       // Only send subjects/grades for teacher role
       if (editForm.role === 'teacher') {
         payload.subjects = editSelectedSubjects;
-        payload.approved_classes = [];
+        payload.approved_classes = gradesToRoomCodes(editSelectedGrades);
       } else {
         // Changing to admin/principal - clear teacher fields
         payload.subjects = [];
@@ -621,10 +676,21 @@ export default function UsersPage() {
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200">
                   <tr>
-                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Staff ID</th>
-                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Name</th>
-                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Username</th>
-                    <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Role / Status</th>
+                    {[
+                      { key: 'staff_id', label: 'Staff ID' },
+                      { key: 'full_name', label: 'Name' },
+                      { key: 'username', label: 'Username' },
+                      { key: 'role', label: 'Role / Status' },
+                    ].map(({ key, label }) => (
+                      <th
+                        key={key}
+                        onClick={() => handleTeacherSort(key)}
+                        className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider cursor-pointer hover:text-blue-600 select-none"
+                        aria-sort={tSortBy === key ? (tSortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                      >
+                        {label}<SortArrow col={key} />
+                      </th>
+                    ))}
                     <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Subjects</th>
                     <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Grades</th>
                     <th className="text-left px-4 lg:px-6 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Phone</th>
@@ -666,9 +732,9 @@ export default function UsersPage() {
                         <div className="flex flex-wrap gap-1">
                           {(() => {
                             const grades = new Set<number>();
-                            u.subjects.forEach(subj => {
-                              const s = allSubjects.find(as => as.name === subj);
-                              s?.grades.forEach(g => grades.add(g));
+                            (u.approved_classes || []).forEach(rc => {
+                              const c = allClassrooms.find(cl => cl.room_code === rc);
+                              if (c) grades.add(c.grade);
                             });
                             return Array.from(grades).sort((a, b) => a - b).map(g => (
                               <span key={g} className="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded">{g}</span>

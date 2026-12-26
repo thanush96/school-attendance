@@ -19,6 +19,8 @@ export async function GET(request: NextRequest) {
   const showDeleted = url.searchParams.get('showDeleted') === 'true';
   const roleFilter = url.searchParams.get('role') || '';
   const all = url.searchParams.get('all') === 'true';
+  const sortBy = url.searchParams.get('sortBy') || 'staff_id';
+  const sortDir = url.searchParams.get('sortDir') || 'asc';
 
   let query = supabase.from('profiles').select('*', { count: 'exact' });
 
@@ -36,7 +38,9 @@ export async function GET(request: NextRequest) {
     query = query.or(`full_name.ilike.%${search}%,staff_id.ilike.%${search}%,username.ilike.%${search}%`);
   }
 
-  query = query.order('full_name');
+  const validSortCols = ['staff_id', 'full_name', 'username', 'role', 'is_active', 'created_at'];
+  const col = validSortCols.includes(sortBy) ? sortBy : 'staff_id';
+  query = query.order(col, { ascending: sortDir !== 'desc' });
 
   if (!all) {
     const from = (page - 1) * pageSize;
