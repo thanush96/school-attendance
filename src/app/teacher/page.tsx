@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { db, type ActiveSession, type CachedTimetableSlot } from '@/lib/db';
 import { useProfile } from '@/lib/hooks/use-profile';
-import { SyncStatusPill } from '@/components/SyncStatusPill';
 import { QRScanner } from '@/components/QRScanner';
 import { startAutoSync } from '@/lib/sync-engine';
+import { useOnlineStatus } from '@/lib/hooks/use-online-status';
 import { formatTime } from '@/lib/utils';
-import { LogOut, Calendar, ClockArrowDown, QrCode } from 'lucide-react';
+import { LogOut, Calendar, ClockArrowDown, QrCode, Wifi, WifiOff } from 'lucide-react';
 
 const PERIOD_DURATION_MINS = 40;
 const DOUBLE_PERIOD_DURATION_MINS = 80;
@@ -21,6 +21,8 @@ export default function TeacherHomePage() {
   const [currentSlot, setCurrentSlot] = useState<CachedTimetableSlot | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const isOnline = useOnlineStatus();
   const router = useRouter();
 
   useEffect(() => { startAutoSync(); }, []);
@@ -75,6 +77,8 @@ export default function TeacherHomePage() {
   };
 
   const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
       await db.profiles.clear();
@@ -118,29 +122,53 @@ export default function TeacherHomePage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       {/* Header */}
-      <header className="bg-white border-b border-[#E2E8F0] shrink-0">
-        <div className="px-4 py-3 flex items-center justify-between max-w-lg mx-auto">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/school-logo.png" alt="" className="w-7 h-7 rounded object-contain shrink-0" />
-            <div className="min-w-0">
-              <h1 className="font-bold text-[#0F172A] text-sm truncate">{profile?.title} {profile?.full_name}</h1>
-              <p className="text-[10px] text-[#64748B] tabular-nums">FP #{profile?.staff_id}</p>
+      <header className="bg-white border-b border-slate-200 shrink-0">
+        <div className="px-4 py-3 max-w-lg mx-auto space-y-2.5">
+          {/* Row 1: Logo + Name/ID + Status icon + Logout icon */}
+          <div className="flex items-start gap-3">
+            <img src="/school-logo.png" alt="School" className="w-10 h-10 rounded-lg object-contain shrink-0" />
+            <div className="flex-1 min-w-0 pt-0.5">
+              <h1 className="font-semibold text-[#0F172A] text-[15px] leading-snug break-words">
+                {profile?.title} {profile?.full_name}
+              </h1>
+            </div>
+            <div className="flex items-center gap-0.5 shrink-0 pt-1">
+              <div
+                title={isOnline && pendingCount === 0 ? 'Synced' : isOnline ? `${pendingCount} pending` : 'Offline'}
+                aria-label={isOnline && pendingCount === 0 ? 'Synced' : isOnline ? `${pendingCount} pending` : 'Offline'}
+                className={`p-2 rounded-lg ${
+                  isOnline && pendingCount === 0
+                    ? 'text-green-500'
+                    : isOnline
+                    ? 'text-amber-500'
+                    : 'text-slate-400'
+                }`}
+              >
+                {isOnline ? <Wifi size={16} /> : <WifiOff size={16} />}
+              </div>
+              <button
+                onClick={handleLogout}
+                disabled={isLoggingOut}
+                title="Sign out"
+                aria-label="Sign out"
+                className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <LogOut size={16} className={isLoggingOut ? 'animate-spin' : ''} />
+              </button>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <SyncStatusPill />
-            <button onClick={handleLogout} className="p-1.5 text-[#94A3B8] hover:text-[#64748B]">
-              <LogOut size={15} />
-            </button>
+          {/* Row 3: Subject pills */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
+              {(profile?.subjects || []).map(s => (
+                <span key={s} className="px-2.5 py-0.5 bg-[#1D4ED8]/8 text-[#1D4ED8] rounded-full text-[11px] font-semibold whitespace-nowrap">{s}</span>
+              ))}
+            </div>
+            <span className="text-[11px] text-[#64748B] tabular-nums font-medium shrink-0 ml-2" aria-label={`Fingerprint ID ${profile?.staff_id}`}>
+              FP #{profile?.staff_id}
+            </span>
           </div>
         </div>
-        {profile && profile.subjects.length > 0 && (
-          <div className="px-4 pb-2 flex gap-1 overflow-x-auto max-w-lg mx-auto">
-            {profile.subjects.map(s => (
-              <span key={s} className="px-2 py-0.5 bg-[#1D4ED8]/10 text-[#1D4ED8] rounded text-[10px] font-semibold whitespace-nowrap">{s}</span>
-            ))}
-          </div>
-        )}
       </header>
 
       {/* Main */}
