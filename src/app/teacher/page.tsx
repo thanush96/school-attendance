@@ -7,16 +7,20 @@ import { useProfile } from '@/lib/hooks/use-profile';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
 import { QRScanner } from '@/components/QRScanner';
 import { startAutoSync } from '@/lib/sync-engine';
-import { elapsedMinutes, formatTime } from '@/lib/utils';
-import { LogOut, ArrowRight, Clock, BookOpen, Timer } from 'lucide-react';
+import { formatTime } from '@/lib/utils';
+import { LogOut, Calendar, ClockArrowDown, QrCode } from 'lucide-react';
+
+const PERIOD_DURATION_MINS = 40;
+const DOUBLE_PERIOD_DURATION_MINS = 80;
 
 export default function TeacherHomePage() {
   const { profile, loading } = useProfile();
   const [activeSessions, setActiveSessions] = useState<ActiveSession[]>([]);
   const [todayCount, setTodayCount] = useState(0);
-  const [todayMins, setTodayMins] = useState(0);
   const [nextSlot, setNextSlot] = useState<CachedTimetableSlot | null>(null);
-  const [, setTick] = useState(0);
+  const [currentSlot, setCurrentSlot] = useState<CachedTimetableSlot | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
   const router = useRouter();
 
   useEffect(() => { startAutoSync(); }, []);
@@ -27,29 +31,43 @@ export default function TeacherHomePage() {
       const mine = profile ? all.filter(s => !s.teacher_id || s.teacher_id === profile.id) : all;
       setActiveSessions(mine);
 
-      // Today's summary from sync queue
       if (profile) {
         const todayStr = new Date().toISOString().split('T')[0];
         const queue = await db.syncQueue.toArray();
         const todayItems = queue.filter(i => i.teacher_id === profile.id && i.check_in_at.startsWith(todayStr));
         setTodayCount(todayItems.length);
-        setTodayMins(todayItems.reduce((sum, i) => sum + (i.duration_mins || 0), 0));
+        setPendingCount(queue.filter(i => i.synced === 0).length);
 
-        // Next class from timetable
         const dayOfWeek = new Date().getDay();
         if (dayOfWeek >= 1 && dayOfWeek <= 5) {
           const slots = await db.timetableSlots.where('day_of_week').equals(dayOfWeek).toArray();
           const mySlots = slots.filter(s => s.teacher_id === profile.id);
           const now = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
+
+          const cur = mySlots.find(s => now >= s.start_time && now <= s.end_time);
+          setCurrentSlot(cur || null);
+
           const upcoming = mySlots.filter(s => s.start_time > now).sort((a, b) => a.start_time.localeCompare(b.start_time));
           setNextSlot(upcoming[0] || null);
         }
       }
     };
     load();
-    const interval = setInterval(() => { load(); setTick(t => t + 1); }, 5000);
+    const interval = setInterval(load, 10000);
     return () => clearInterval(interval);
   }, [profile]);
+
+  // High-frequency timer for active session
+  useEffect(() => {
+    if (activeSessions.length === 0) { setElapsedSec(0); return; }
+    const tick = () => {
+      const s = activeSessions[0];
+      if (s) setElapsedSec(Math.floor((Date.now() - new Date(s.check_in_at).getTime()) / 1000));
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [activeSessions]);
 
   const handleScan = (roomCode: string) => {
     const s = activeSessions.find(s => s.room_code === roomCode);
@@ -73,18 +91,37 @@ export default function TeacherHomePage() {
     );
   }
 
-  const fmtTime = (t: string) => {
+  const activeSession = activeSessions[0] || null;
+  const isActive = !!activeSession;
+  const durationMins = isActive
+    ? (activeSession.is_double ? DOUBLE_PERIOD_DURATION_MINS : PERIOD_DURATION_MINS)
+    : PERIOD_DURATION_MINS;
+  const elapsedMins = Math.floor(elapsedSec / 60);
+  const isOvertime = elapsedMins >= durationMins;
+  const progress = isActive ? Math.min(elapsedSec / (durationMins * 60), 1) : 0;
+  const circumference = 2 * Math.PI * 88;
+
+  const fmtTime12 = (t: string) => {
     const [h, m] = t.split(':').map(Number);
     return `${h > 12 ? h - 12 : h || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
   };
 
+  const fmtElapsed = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  };
+
+  const displaySlot = currentSlot || nextSlot;
+  const slotLabel = currentSlot ? 'Current Period' : 'Up Next';
+
   return (
-    <div>
-      {/* Compact Header */}
-      <header className="bg-white border-b border-[#E2E8F0]">
-        <div className="px-4 py-5 flex items-center justify-between">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
+      {/* Header */}
+      <header className="bg-white border-b border-[#E2E8F0] shrink-0">
+        <div className="px-4 py-3 flex items-center justify-between max-w-lg mx-auto">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/school-logo.png" alt="" className="w-8 h-8 rounded object-contain shrink-0" />
+            <img src="/school-logo.png" alt="" className="w-7 h-7 rounded object-contain shrink-0" />
             <div className="min-w-0">
               <h1 className="font-bold text-[#0F172A] text-sm truncate">{profile?.title} {profile?.full_name}</h1>
               <p className="text-[10px] text-[#64748B] tabular-nums">FP #{profile?.staff_id}</p>
@@ -93,13 +130,12 @@ export default function TeacherHomePage() {
           <div className="flex items-center gap-1.5 shrink-0">
             <SyncStatusPill />
             <button onClick={handleLogout} className="p-1.5 text-[#94A3B8] hover:text-[#64748B]">
-              <LogOut size={16} />
+              <LogOut size={15} />
             </button>
           </div>
         </div>
-        {/* Subject pills */}
         {profile && profile.subjects.length > 0 && (
-          <div className="px-4 pb-2 flex gap-1 overflow-x-auto">
+          <div className="px-4 pb-2 flex gap-1 overflow-x-auto max-w-lg mx-auto">
             {profile.subjects.map(s => (
               <span key={s} className="px-2 py-0.5 bg-[#1D4ED8]/10 text-[#1D4ED8] rounded text-[10px] font-semibold whitespace-nowrap">{s}</span>
             ))}
@@ -107,75 +143,156 @@ export default function TeacherHomePage() {
         )}
       </header>
 
-      <main className="px-4 py-3 max-w-lg mx-auto space-y-2.5">
-        {/* Active Session Card */}
-        {activeSessions.map(session => (
-          <button
-            key={session.id}
-            onClick={() => router.push(`/scan?room=${session.room_code}&action=checkout&session=${session.id}`)}
-            className="w-full bg-[#059669] text-white rounded-xl p-3 text-left active:scale-[0.98] transition-transform"
-          >
-            <div className="flex items-center justify-between">
+      {/* Main */}
+      <main className="flex-1 flex flex-col items-center px-4 py-4 max-w-lg mx-auto w-full gap-3">
+
+        {/* ═══ CIRCULAR HERO ═══ */}
+        <div className="flex flex-col items-center pt-2 pb-1">
+          {isActive && activeSession ? (
+            /* Active: Live timer ring */
+            <>
+              <div className="relative w-52 h-52">
+                <svg viewBox="0 0 200 200" className="w-full h-full -rotate-90">
+                  <circle cx="100" cy="100" r="88" fill="none" stroke="#E2E8F0" strokeWidth="8" />
+                  <circle
+                    cx="100" cy="100" r="88"
+                    fill="none"
+                    stroke={isOvertime ? '#F59E0B' : '#059669'}
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={circumference * (1 - progress)}
+                    className="transition-[stroke-dashoffset] duration-1000 ease-linear"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="relative flex h-2 w-2 mb-1.5">
+                    <span className="animate-ping absolute h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                  <p className={`text-3xl font-black tabular-nums ${isOvertime ? 'text-amber-600' : 'text-[#0F172A]'}`}>
+                    {fmtElapsed(elapsedSec)}
+                  </p>
+                  {isOvertime && <p className="text-[10px] font-bold text-amber-600 mt-0.5">+ Overtime</p>}
+                  <p className="text-xs text-[#64748B] mt-1.5 font-medium">{activeSession.display_name}</p>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-medium">{activeSession.subject}</span>
+                    {activeSession.period_type === 'relief' && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-medium">Relief</span>}
+                    {activeSession.is_double && <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-medium">Double</span>}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                onClick={() => router.push(`/scan?room=${activeSession.room_code}&action=checkout&session=${activeSession.id}`)}
+                className="mt-2 px-10 py-3 bg-red-600 text-white rounded-xl text-sm font-bold active:bg-red-700 transition-colors"
+              >
+                Check Out
+              </button>
+              <p className="text-[10px] text-[#94A3B8] mt-1.5 tabular-nums">Since {formatTime(activeSession.check_in_at)}</p>
+            </>
+          ) : (
+            /* Idle: Scan QR hero */
+            <>
+              <div className="relative w-48 h-48 mb-2">
+                <svg viewBox="0 0 200 200" className="w-full h-full pointer-events-none">
+                  <circle cx="100" cy="100" r="92" fill="none" stroke="#E2E8F0" strokeWidth="2" />
+                  <circle cx="100" cy="100" r="82" fill="none" stroke="#BFDBFE" strokeWidth="3" strokeDasharray="8 4" />
+                  <circle cx="100" cy="100" r="70" fill="#EFF6FF" />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <QrCode size={40} className="text-[#1D4ED8]" />
+                  <p className="text-sm font-bold text-[#1D4ED8] mt-2">Scan QR</p>
+                  <p className="text-[10px] text-[#64748B]">Start Class</p>
+                </div>
+              </div>
+              <div className="w-full">
+                <QRScanner onScan={handleScan} />
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* ═══ NEXT / CURRENT PERIOD CARD ═══ */}
+        {displaySlot ? (
+          <div className="w-full bg-white border border-[#E2E8F0] rounded-xl px-4 py-3">
+            <div className="flex items-center gap-3">
+              <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                currentSlot ? 'bg-emerald-50 border border-emerald-200' : 'bg-blue-50 border border-blue-200'
+              }`}>
+                <span className={`text-sm font-black ${currentSlot ? 'text-emerald-700' : 'text-[#1D4ED8]'}`}>
+                  P{displaySlot.period_number}
+                </span>
+              </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5 mb-0.5">
-                  <span className="relative flex h-2 w-2"><span className="animate-ping absolute h-full w-full rounded-full bg-white opacity-75" /><span className="relative rounded-full h-2 w-2 bg-white" /></span>
-                  <span className="text-[10px] font-semibold text-emerald-100 uppercase tracking-wider">Teaching Now</span>
-                </div>
-                <p className="font-bold text-sm">{session.display_name}</p>
-                <div className="flex items-center gap-1.5 mt-1">
-                  <span className="text-[10px] bg-white/20 px-1.5 py-0.5 rounded font-medium">{session.subject}</span>
-                  {session.period_type === 'relief' && <span className="text-[10px] bg-amber-400/30 px-1.5 py-0.5 rounded">Relief</span>}
-                  {session.is_double && <span className="text-[10px] bg-purple-400/30 px-1.5 py-0.5 rounded">Double</span>}
-                </div>
-              </div>
-              <div className="text-right ml-3 shrink-0">
-                <p className="text-2xl font-black tabular-nums">{elapsedMinutes(session.check_in_at)}</p>
-                <p className="text-[10px] text-emerald-200 tabular-nums">min &middot; {formatTime(session.check_in_at)}</p>
-              </div>
-              <div className="ml-2 bg-white/20 rounded-lg p-1.5">
-                <ArrowRight size={16} />
+                <p className={`text-[10px] font-semibold uppercase tracking-wider ${
+                  currentSlot ? 'text-emerald-600' : 'text-[#1D4ED8]'
+                }`}>{slotLabel}</p>
+                <p className="text-sm font-semibold text-[#0F172A] truncate">
+                  {displaySlot.subject} &middot; {displaySlot.classroom_display_name || displaySlot.room_code}
+                </p>
+                <p className="text-[10px] text-[#64748B] tabular-nums">
+                  {fmtTime12(displaySlot.start_time)} – {fmtTime12(displaySlot.end_time)}
+                </p>
               </div>
             </div>
-          </button>
-        ))}
-
-        {/* QR Scanner */}
-        <QRScanner onScan={handleScan} />
-
-        {/* Today's Summary Strip */}
-        <div className="bg-white border border-[#E2E8F0] rounded-xl">
-          <div className="px-3 py-2 border-b border-[#E2E8F0]">
-            <p className="text-[10px] font-semibold text-[#64748B] uppercase tracking-wider">Today&apos;s Summary</p>
           </div>
+        ) : (
+          <div className="w-full bg-white border border-[#E2E8F0] rounded-xl px-4 py-4 text-center">
+            <p className="text-xs text-[#94A3B8] font-medium">
+              {new Date().getDay() >= 1 && new Date().getDay() <= 5
+                ? 'No upcoming class today'
+                : 'Weekend — no classes'}
+            </p>
+          </div>
+        )}
+
+        {/* ═══ TODAY'S SUMMARY ═══ */}
+        <div className="w-full bg-white border border-[#E2E8F0] rounded-xl">
           <div className="grid grid-cols-3 divide-x divide-[#E2E8F0]">
             <div className="px-3 py-2.5 text-center">
               <p className="text-lg font-black text-[#0F172A] tabular-nums">{todayCount}</p>
               <p className="text-[10px] text-[#64748B]">Periods</p>
             </div>
             <div className="px-3 py-2.5 text-center">
-              <p className="text-lg font-black text-[#0F172A] tabular-nums">{todayMins}</p>
-              <p className="text-[10px] text-[#64748B]">Minutes</p>
+              <p className={`text-lg font-black tabular-nums ${activeSessions.length > 0 ? 'text-[#059669]' : 'text-[#0F172A]'}`}>
+                {activeSessions.length}
+              </p>
+              <p className="text-[10px] text-[#64748B]">Active</p>
             </div>
             <div className="px-3 py-2.5 text-center">
-              <p className="text-lg font-black text-[#059669] tabular-nums">{activeSessions.length}</p>
-              <p className="text-[10px] text-[#64748B]">Active</p>
+              <p className={`text-lg font-black tabular-nums ${pendingCount > 0 ? 'text-amber-600' : 'text-[#0F172A]'}`}>
+                {pendingCount}
+              </p>
+              <p className="text-[10px] text-[#64748B]">Pending</p>
             </div>
           </div>
         </div>
 
-        {/* Next Class Preview (read-only) */}
-        {nextSlot && (
-          <div className="w-full bg-white border border-[#E2E8F0] rounded-xl px-3 py-2.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#1D4ED8]/10 flex items-center justify-center shrink-0">
-              <Clock size={16} className="text-[#1D4ED8]" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-semibold text-[#1D4ED8] uppercase tracking-wider">Up Next</p>
-              <p className="text-sm font-semibold text-[#0F172A] truncate">{nextSlot.subject} &middot; {nextSlot.classroom_display_name || nextSlot.room_code}</p>
-              <p className="text-[10px] text-[#64748B] tabular-nums">P{nextSlot.period_number} &middot; {fmtTime(nextSlot.start_time)} – {fmtTime(nextSlot.end_time)}</p>
-            </div>
-          </div>
-        )}
+        {/* ═══ 2-COLUMN ACTION CARDS ═══ */}
+        <div className="w-full grid grid-cols-2 gap-3 pb-2">
+          <button
+            onClick={() => router.push('/teacher/timetable')}
+            className="flex flex-col items-center justify-center gap-1.5 bg-white border border-[#E2E8F0] rounded-xl py-5 active:bg-slate-50 transition-colors"
+            style={{ minHeight: 72 }}
+          >
+            <Calendar size={22} className="text-[#1D4ED8]" />
+            <span className="text-xs font-semibold text-[#0F172A]">Timetable</span>
+          </button>
+          <button
+            onClick={() => router.push('/teacher/history')}
+            className="relative flex flex-col items-center justify-center gap-1.5 bg-white border border-[#E2E8F0] rounded-xl py-5 active:bg-slate-50 transition-colors"
+            style={{ minHeight: 72 }}
+          >
+            <ClockArrowDown size={22} className="text-[#64748B]" />
+            <span className="text-xs font-semibold text-[#0F172A]">History</span>
+            {todayCount > 0 && (
+              <span className="absolute top-2 right-2 min-w-[18px] h-[18px] bg-[#1D4ED8] text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
+                {todayCount}
+              </span>
+            )}
+          </button>
+        </div>
       </main>
     </div>
   );
