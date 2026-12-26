@@ -46,7 +46,8 @@ export default function LiveStatusPage() {
       const { data: logs } = await supabase
         .from('attendance_logs')
         .select('*, profiles(full_name, staff_id, phone, title), classrooms(display_name, grade)')
-        .eq('status', 'active');
+        .eq('status', 'active')
+        .is('check_out_at', null);
 
       if (logs) {
         setActiveLogs(logs.map((l: Record<string, unknown>) => ({
@@ -113,7 +114,7 @@ export default function LiveStatusPage() {
 
   useEffect(() => {
     fetchData();
-    const interval = setInterval(fetchData, 15000);
+    const interval = setInterval(fetchData, 10000);
     return () => clearInterval(interval);
   }, [fetchData]);
 

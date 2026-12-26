@@ -109,6 +109,53 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
         }))
       );
     }
+
+    // Reconcile active sessions from server
+    // If the server shows a session as completed/closed but local IndexedDB
+    // still has it as active, remove it locally. And vice versa.
+    const localSessions = await db.activeSessions.where('teacher_id').equals(profile.id).toArray();
+    if (localSessions.length > 0) {
+      const ids = localSessions.map(s => s.id);
+      const { data: serverLogs } = await supabase
+        .from('attendance_logs')
+        .select('id, status, check_out_at')
+        .in('id', ids);
+
+      if (serverLogs) {
+        for (const log of serverLogs) {
+          // If server says it's no longer active, remove local active session
+          if (log.status !== 'active' || log.check_out_at) {
+            await db.activeSessions.delete(log.id);
+          }
+        }
+      }
+    }
+
+    // Also check: if server has an active session we don't have locally, add it
+    const { data: serverActive } = await supabase
+      .from('attendance_logs')
+      .select('id, teacher_id, room_code, subject, period_type, check_in_at, classrooms(display_name)')
+      .eq('teacher_id', profile.id)
+      .eq('status', 'active')
+      .is('check_out_at', null);
+
+    if (serverActive) {
+      for (const log of serverActive) {
+        const exists = await db.activeSessions.get(log.id);
+        if (!exists) {
+          await db.activeSessions.put({
+            id: log.id,
+            teacher_id: log.teacher_id,
+            room_code: log.room_code,
+            display_name: (log.classrooms as Record<string, string>)?.display_name || log.room_code,
+            subject: log.subject,
+            period_type: log.period_type as 'regular' | 'relief' | 'double_period',
+            check_in_at: log.check_in_at,
+            is_double: log.period_type === 'double_period',
+          });
+        }
+      }
+    }
   }
 }
 

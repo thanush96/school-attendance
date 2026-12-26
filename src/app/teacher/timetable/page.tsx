@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { db, type CachedTimetableSlot, type CachedPeriod } from '@/lib/db';
 import { useProfile } from '@/lib/hooks/use-profile';
+import { cacheProfileAndClassrooms } from '@/lib/sync-engine';
 import { Clock, MapPin, BookOpen } from 'lucide-react';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
@@ -38,6 +39,10 @@ export default function TeacherTimetablePage() {
 
   useEffect(() => {
     async function load() {
+      // Refresh cache from server first, then read from IndexedDB
+      if (navigator.onLine) {
+        await cacheProfileAndClassrooms().catch(() => {});
+      }
       const s = await db.timetableSlots.toArray();
       setSlots(s);
       const p = await db.periods.orderBy('period_number').toArray();
