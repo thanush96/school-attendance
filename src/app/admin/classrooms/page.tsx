@@ -388,30 +388,15 @@ function QRPrintSheet({ classrooms, onClose }: { classrooms: Classroom[]; onClos
               )}
             </div>
 
-            {/* Instructions Footer */}
-            <div className="pb-4 w-full max-w-md">
-              <div className="border-2 border-slate-800 rounded-xl overflow-hidden">
-                <div className="bg-slate-800 text-white px-4 py-2 text-center">
-                  <p className="text-sm font-bold tracking-wide uppercase">How to Mark Attendance</p>
-                </div>
-                <div className="p-4 space-y-3">
-                  <div className="flex gap-3 items-start">
-                    <div className="w-7 h-7 rounded-full bg-green-600 text-white flex items-center justify-center text-xs font-bold shrink-0">IN</div>
-                    <div className="text-left">
-                      <p className="text-sm font-semibold text-slate-800">Check In</p>
-                      <p className="text-xs text-slate-500 mt-0.5">Open App → Scan QR Code → Select Subject → Check In</p>
-                    </div>
-                  </div>
-                  <div className="border-t border-dashed border-slate-200" />
-                  <div className="flex gap-3 items-start">
-                    <div className="w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs font-bold shrink-0">OUT</div>
-                    <div className="text-left">
-                      <p className="text-sm font-semibold text-slate-800">Check Out</p>
-                      <p className="text-xs text-slate-500 mt-0.5">Tap Active Session on Home Screen → Add Note → Check Out</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            {/* Instructions Footer — Tamil */}
+            <div className="pb-4 w-full max-w-lg text-center space-y-3">
+              <p className="text-base font-bold text-slate-900">வருகைப்பதிவை மேற்கொள்ளும் வழிமுறைகள்</p>
+              <p className="text-sm text-slate-700 leading-relaxed">
+                வகுப்பிற்குள் நுழையும் போது செயலியைத் திறந்து QR குறியீட்டை Scan செய்து உள்ள நுழையவும்
+              </p>
+              <p className="text-sm text-slate-700 leading-relaxed">
+                வகுப்பு முடிந்ததும் செயலில் உள்ள அமர்வை முடித்துவிட்டு Checkout செய்யவும்
+              </p>
             </div>
           </div>
         ))}
