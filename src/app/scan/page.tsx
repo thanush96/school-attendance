@@ -26,7 +26,13 @@ const MISMATCH_REASONS = [
 
 export default function ScanPage() {
   return (
-    <Suspense fallback={<div className="teacher-theme-page min-h-screen bg-slate-50 flex items-center justify-center"><div className="animate-pulse text-slate-400">Loading...</div></div>}>
+    <Suspense
+      fallback={
+        <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50 flex items-center justify-center">
+          <div className="animate-pulse text-slate-400">Loading...</div>
+        </div>
+      }
+    >
       <ScanContent />
     </Suspense>
   );
@@ -368,8 +374,8 @@ function ScanContent() {
 
   if (submitted) {
     return (
-      <div className="teacher-theme-page min-h-screen bg-green-50 flex items-center justify-center">
-        <div className="text-center">
+      <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50 flex items-center justify-center px-6">
+        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-lg">
           <div className="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-4">
             <Check size={40} className="text-white" />
           </div>
@@ -384,7 +390,7 @@ function ScanContent() {
   // CHECKOUT VIEW
   if (action === 'checkout' && activeSession) {
     return (
-      <div className="teacher-theme-page min-h-screen min-h-[100dvh] bg-slate-50">
+      <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50">
         <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
           <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
           <h1 className="font-semibold">Check Out</h1>
@@ -405,9 +411,9 @@ function ScanContent() {
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Lesson Topic / Syllabus Note (optional)</label>
+            <label className="block text-sm font-medium text-slate-900 mb-1">Lesson Topic / Syllabus Note (optional)</label>
             <textarea value={lessonNote} onChange={(e) => setLessonNote(e.target.value)} rows={2}
-              className="w-full px-4 py-3 border border-slate-300 rounded-xl text-base focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+              className="w-full bg-white px-4 py-3 border border-slate-300 rounded-xl text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
               placeholder="e.g., Completed Chapter 5 - Photosynthesis" />
           </div>
           <button onClick={handleCheckOut} disabled={loading}
@@ -426,7 +432,7 @@ function ScanContent() {
 
   // CHECKIN VIEW (teachers only)
   return (
-    <div className="teacher-theme-page min-h-screen min-h-[100dvh] bg-slate-50">
+    <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50">
       <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
         <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
         <h1 className="font-semibold">Check In</h1>
@@ -567,7 +573,7 @@ function ScanContent() {
 
         {/* Subject Selection */}
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">Select Subject</label>
+          <label className="block text-sm font-medium text-slate-900 mb-2">Select Subject</label>
           <div className="flex flex-wrap gap-2">
             {(profile?.subjects || []).map((subject) => (
               <button
