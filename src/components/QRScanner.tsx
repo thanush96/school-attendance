@@ -5,9 +5,10 @@ import { Camera, X } from 'lucide-react';
 
 interface QRScannerProps {
   onScan: (roomCode: string) => void;
+  triggerRef?: { current: (() => void) | null };
 }
 
-export function QRScanner({ onScan }: QRScannerProps) {
+export function QRScanner({ onScan, triggerRef }: QRScannerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
@@ -76,16 +77,25 @@ export function QRScanner({ onScan }: QRScannerProps) {
 
   useEffect(() => {
     if (ready) {
-      initScanner();
+      const timer = window.setTimeout(() => { void initScanner(); }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [ready, initScanner]);
 
-  const handleOpen = () => {
+  const handleOpen = useCallback(() => {
     setError('');
     setIsOpen(true);
     // Small delay to let the div render first
     setTimeout(() => setReady(true), 100);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!triggerRef) return;
+    triggerRef.current = handleOpen;
+    return () => {
+      triggerRef.current = null;
+    };
+  }, [handleOpen, triggerRef]);
 
   const stopScanner = () => {
     const scanner = scannerRef.current as { isScanning?: boolean; stop?: () => Promise<void> } | null;
@@ -122,12 +132,12 @@ export function QRScanner({ onScan }: QRScannerProps) {
     <div>
       <button
         onClick={handleOpen}
-        className="flex items-center justify-center gap-2 w-full py-4 bg-blue-600 text-white rounded-xl text-lg font-semibold active:bg-blue-700 transition-colors"
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-cyan-500 py-3.5 text-base font-semibold text-white shadow-[0_8px_28px_rgba(37,99,235,0.22)] transition-opacity active:opacity-90"
       >
-        <Camera size={24} />
+        <Camera size={22} />
         Scan QR Code
       </button>
-      {error && <p className="mt-2 text-sm text-red-600 text-center">{error}</p>}
+      {error && <p className="mt-2 text-center text-sm text-rose-300">{error}</p>}
     </div>
   );
 }
