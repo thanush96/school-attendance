@@ -95,17 +95,17 @@ export default function TeacherTimetablePage() {
 
   return (
     <div>
-      <header className="bg-white border-b border-slate-200 px-4 py-3">
-        <h1 className="font-bold text-lg text-slate-900">My Timetable</h1>
+      <header className="border-b border-slate-700/70 bg-[#111A2A] px-4 py-3">
+        <h1 className="font-bold text-lg text-slate-50">My Timetable</h1>
       </header>
 
-      <main className="p-4 max-w-lg mx-auto space-y-4">
+      <main className="mx-auto max-w-lg space-y-4 p-4 text-white">
         {/* Up Next / Current Period highlight */}
         {highlightSlot && isToday && (
-          <div className={`rounded-2xl p-4 ${currentSlot ? 'bg-blue-600 text-white' : 'bg-amber-50 border border-amber-200 text-slate-900'}`}>
+          <div className={`rounded-2xl border p-4 ${currentSlot ? 'border-blue-400/30 bg-blue-500/15 text-white' : 'border-amber-300/25 bg-amber-400/[0.08] text-slate-100'}`}>
             <div className="flex items-center gap-1.5 mb-1.5">
-              <Clock size={14} className={currentSlot ? 'text-blue-200' : 'text-amber-600'} />
-              <span className={`text-xs font-semibold uppercase tracking-wider ${currentSlot ? 'text-blue-200' : 'text-amber-600'}`}>
+              <Clock size={14} className={currentSlot ? 'text-blue-300' : 'text-amber-300'} />
+              <span className={`text-xs font-semibold uppercase tracking-wider ${currentSlot ? 'text-blue-300' : 'text-amber-300'}`}>
                 {currentSlot ? 'Now Teaching' : 'Up Next'}
               </span>
             </div>
@@ -120,17 +120,17 @@ export default function TeacherTimetablePage() {
                 Period {highlightSlot.period_number}
               </span>
             </div>
-            <p className={`text-xs mt-1 ${currentSlot ? 'text-blue-200' : 'text-amber-600'}`}>
+            <p className={`text-xs mt-1 ${currentSlot ? 'text-blue-300' : 'text-amber-300'}`}>
               {formatTime(highlightSlot.start_time)} - {formatTime(highlightSlot.end_time)}
             </p>
             {!currentSlot && (
-              <p className="mt-2 text-xs text-amber-600 italic">Scan classroom QR to check in</p>
+              <p className="mt-2 text-xs text-amber-300 italic">Scan classroom QR to check in</p>
             )}
           </div>
         )}
 
         {/* Day Switcher */}
-        <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-200">
+        <div className="flex gap-1 rounded-xl border border-slate-700/80 bg-[#151F30] p-1">
           {SHORT_DAYS.map((day, i) => {
             const dayNum = i + 1;
             const active = selectedDay === dayNum;
@@ -140,8 +140,8 @@ export default function TeacherTimetablePage() {
                 key={day}
                 onClick={() => setSelectedDay(dayNum)}
                 className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors relative ${
-                  active ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'
-                } ${dayNum === todayDay && !active ? 'text-blue-600 font-bold' : ''}`}
+                  active ? 'bg-blue-500 text-white' : 'text-slate-400 hover:bg-slate-700/60'
+                } ${dayNum === todayDay && !active ? 'text-blue-300 font-bold' : ''}`}
               >
                 {day}
                 {hasSlots && !active && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-blue-400 rounded-full" />}
@@ -160,18 +160,18 @@ export default function TeacherTimetablePage() {
                   key={`break-${row.label}`}
                   className={`flex items-center gap-3 px-3 py-2 rounded-lg ${
                     isCurrent
-                      ? 'bg-amber-50 border border-amber-300'
-                      : 'bg-slate-50 border border-slate-100'
+                      ? 'bg-amber-400/[0.08] border border-amber-300/30'
+                      : 'bg-[#151F30] border border-slate-700/70'
                   }`}
                 >
                   <div className={`w-10 h-8 rounded flex items-center justify-center text-[10px] font-bold uppercase ${
-                    isCurrent ? 'bg-amber-200 text-amber-800' : 'bg-slate-200 text-slate-500'
+                    isCurrent ? 'bg-amber-300/20 text-amber-300' : 'bg-slate-700 text-slate-400'
                   }`}>
                     {row.label === 'INTERVAL' ? 'INT' : row.label.substring(0, 3).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-xs text-slate-500">{row.label}</p>
-                    <p className="text-[10px] text-slate-400">{formatTimeShort(row.start_time)} - {formatTimeShort(row.end_time)}</p>
+                    <p className="font-medium text-xs text-slate-300">{row.label}</p>
+                    <p className="text-[10px] text-slate-500">{formatTimeShort(row.start_time)} - {formatTimeShort(row.end_time)}</p>
                   </div>
                 </div>
               );
@@ -189,15 +189,15 @@ export default function TeacherTimetablePage() {
               return (
                 <div
                   key={`period-${row.period_number}`}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white border border-slate-100"
+                  className="flex items-center gap-3 rounded-lg border border-slate-700/70 bg-[#151F30] px-3 py-2.5"
                 >
-                  <div className="w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold bg-slate-50 text-slate-400">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-800 text-sm font-bold text-slate-500">
                     {row.period_number}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-slate-300 italic">Free period</p>
+                    <p className="text-sm italic text-slate-400">Free period</p>
                     {startTime && (
-                      <p className="text-[10px] text-slate-300">{formatTimeShort(startTime)} - {formatTimeShort(endTime)}</p>
+                      <p className="text-[10px] text-slate-500">{formatTimeShort(startTime)} - {formatTimeShort(endTime)}</p>
                     )}
                   </div>
                 </div>
@@ -209,19 +209,19 @@ export default function TeacherTimetablePage() {
                 key={`period-${row.period_number}`}
                 className={`flex items-center gap-3 p-3 rounded-xl ${
                   isCurrent
-                    ? 'bg-blue-50 border-2 border-blue-500'
-                    : 'bg-white border border-slate-200'
+                    ? 'bg-blue-500/10 border-2 border-blue-400'
+                    : 'bg-[#151F30] border border-slate-700/80'
                 }`}
               >
                 <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold ${
-                  isCurrent ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
+                  isCurrent ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-300'
                 }`}>
                   {row.period_number}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-slate-900 text-sm">{slot.subject}</p>
-                  <p className="text-xs text-slate-500">{slot.classroom_display_name || slot.room_code}</p>
-                  <p className="text-xs text-slate-400">{formatTime(slot.start_time)} - {formatTime(slot.end_time)}</p>
+                  <p className="text-sm font-semibold text-slate-100">{slot.subject}</p>
+                  <p className="text-xs text-slate-400">{slot.classroom_display_name || slot.room_code}</p>
+                  <p className="text-xs text-slate-500">{formatTime(slot.start_time)} - {formatTime(slot.end_time)}</p>
                 </div>
               </div>
             );

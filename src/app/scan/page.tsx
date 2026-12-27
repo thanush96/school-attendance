@@ -6,6 +6,7 @@ import { db, type CachedClassroom, type CachedPeriod, type ActiveSession, type C
 import { useProfile } from '@/lib/hooks/use-profile';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
 import { generateUUID, getCurrentPeriod, elapsedMinutes, formatTime } from '@/lib/utils';
+import { timeToMinutes, timetableDurationMins } from '@/lib/session-duration';
 import { ArrowLeft, Check, Clock, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const MISMATCH_REASONS = [
@@ -48,12 +49,18 @@ function ScanContent() {
   const [showConflict, setShowConflict] = useState(false);
 
   // Timetable & grade validation state
-  const [isApprovedGrade, setIsApprovedGrade] = useState(true);
   const [approvedGradeNames, setApprovedGradeNames] = useState<string[]>([]);
-  const [timetableMatch, setTimetableMatch] = useState<'exact' | 'mismatch' | 'free' | null>(null);
+  const [timetableMatch, setTimetableMatch] = useState<'exact' | 'mismatch' | 'free' | 'unmatched' | null>(null);
   const [scheduledSlot, setScheduledSlot] = useState<CachedTimetableSlot | null>(null);
   const [mismatchReason, setMismatchReason] = useState('');
+  const isApprovedGrade = !profile || !classroom ||
+    (profile.approved_classes || []).length === 0 ||
+    profile.approved_classes.includes(classroom.room_code);
+  const effectiveMismatchReason = mismatchReason || (!isApprovedGrade ? 'relief' : '');
   const needsReason = !isApprovedGrade || timetableMatch === 'mismatch' || timetableMatch === 'free';
+  const isWeekend = [0, 6].includes(new Date().getDay());
+  const hasNoTimetableMatch = timetableMatch === 'unmatched' ||
+    (timetableMatch === null && (isWeekend || (Boolean(roomCode) && !classroom)));
 
   // Load classroom, periods, timetable from IndexedDB
   useEffect(() => {
@@ -83,7 +90,6 @@ function ScanContent() {
     // 1. Approved Grade Check
     const approved = profile.approved_classes || [];
     if (approved.length > 0 && !approved.includes(classroom.room_code)) {
-      setIsApprovedGrade(false);
       // Build friendly grade labels from approved room codes
       db.classrooms.toArray().then(allRooms => {
         const names = approved
@@ -91,16 +97,12 @@ function ScanContent() {
           .sort();
         setApprovedGradeNames(names);
       });
-      setMismatchReason('relief'); // default to relief for unapproved grade
-    } else {
-      setIsApprovedGrade(true);
     }
 
     // 2. Timetable Match Check
     const now = new Date();
     const dayOfWeek = now.getDay(); // 0=Sun, 1=Mon...
     if (dayOfWeek < 1 || dayOfWeek > 5) {
-      setTimetableMatch(null); // weekend, skip
       return;
     }
 
@@ -110,7 +112,8 @@ function ScanContent() {
       const teachingPeriods = allPeriods.filter(p => !p.is_break);
       const activePeriod = teachingPeriods.find(p => currentTime >= p.start_time && currentTime <= p.end_time);
       if (!activePeriod) {
-        setTimetableMatch(null); // between periods / outside school hours
+        setTimetableMatch('unmatched'); // Between periods / outside school hours.
+        setScheduledSlot(null);
         return;
       }
 
@@ -123,8 +126,12 @@ function ScanContent() {
         if (!matchingSlot) {
           // Free period — no class scheduled
           setTimetableMatch('free');
+          setScheduledSlot(null);
           if (isApprovedGrade) setMismatchReason('extra_class');
-        } else if (matchingSlot.room_code === roomCode) {
+        } else if (
+          matchingSlot.room_code === roomCode &&
+          (matchingSlot.grade == null || matchingSlot.grade === classroom.grade)
+        ) {
           // Exact match!
           setTimetableMatch('exact');
           setScheduledSlot(matchingSlot);
@@ -209,7 +216,7 @@ function ScanContent() {
     lastTapRef.current = now;
 
     if (!selectedSubject || !profile) return;
-    if (needsReason && !mismatchReason) return;
+    if (needsReason && !effectiveMismatchReason) return;
     setLoading(true);
 
     if (conflictSession) {
@@ -220,18 +227,39 @@ function ScanContent() {
 
     const id = generateUUID();
     const checkInAt = new Date().toISOString();
-    const periodType = mismatchReason === 'relief' || !isApprovedGrade
+    const periodType = effectiveMismatchReason === 'relief' || !isApprovedGrade
       ? 'relief'
       : isDouble ? 'double_period' : 'regular';
+    const allSlots = await db.timetableSlots.toArray();
+    const durationSlot = scheduledSlot;
+    const durationMins = durationSlot
+      ? timetableDurationMins(durationSlot, allSlots, isDouble)
+      : currentPeriod
+        ? (() => {
+            const period = periods.find(p => !p.is_break && p.period_number === currentPeriod.period_number);
+            if (!period) return undefined;
+            let endTime = period.end_time;
+            if (isDouble) {
+              const nextPeriod = periods.find(p =>
+                !p.is_break &&
+                p.period_number === period.period_number + 1 &&
+                timeToMinutes(p.start_time) === timeToMinutes(period.end_time)
+              );
+              if (nextPeriod) endTime = nextPeriod.end_time;
+            }
+            const duration = timeToMinutes(endTime) - timeToMinutes(period.start_time);
+            return duration > 0 ? duration : undefined;
+          })()
+        : undefined;
 
     // Build mismatch_reason string for storage
     let storedReason: string | undefined;
-    if (needsReason && mismatchReason) {
+    if (needsReason && effectiveMismatchReason) {
       const parts: string[] = [];
       if (!isApprovedGrade) parts.push('unapproved_grade');
       if (timetableMatch === 'mismatch') parts.push('timetable_mismatch');
       if (timetableMatch === 'free') parts.push('free_period');
-      parts.push(mismatchReason);
+      parts.push(effectiveMismatchReason);
       storedReason = parts.join(':');
     }
 
@@ -258,6 +286,7 @@ function ScanContent() {
       period_type: periodType,
       check_in_at: checkInAt,
       is_double: isDouble,
+      duration_mins: durationMins,
     });
 
     setSubmitted(true);
@@ -450,6 +479,18 @@ function ScanContent() {
           </div>
         )}
 
+        {hasNoTimetableMatch && (
+          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex items-start gap-2.5">
+            <AlertTriangle size={18} className="text-amber-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800">No Timetable Match</p>
+              <p className="text-xs text-amber-700 mt-0.5">
+                No scheduled period matches this class and time. You can still check in manually and choose a subject.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Unapproved Grade Warning */}
         {!isApprovedGrade && (
           <div className="bg-red-50 border border-red-300 rounded-xl p-3 flex items-start gap-2.5">
@@ -479,7 +520,7 @@ function ScanContent() {
                   type="button"
                   onClick={() => setMismatchReason(r.key)}
                   className={`px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-                    mismatchReason === r.key
+                    effectiveMismatchReason === r.key
                       ? 'bg-amber-600 text-white'
                       : 'bg-white border border-slate-300 text-slate-700 active:bg-slate-50'
                   }`}
@@ -488,9 +529,9 @@ function ScanContent() {
                 </button>
               ))}
             </div>
-            {mismatchReason && (
+            {effectiveMismatchReason && (
               <p className="text-xs text-slate-500 mt-1.5">
-                {MISMATCH_REASONS.find(r => r.key === mismatchReason)?.desc}
+                {MISMATCH_REASONS.find(r => r.key === effectiveMismatchReason)?.desc}
               </p>
             )}
           </div>
@@ -519,7 +560,7 @@ function ScanContent() {
         {/* Double Period Toggle */}
         <div className="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-4">
           <div>
-            <p className="font-medium text-slate-900">Double Period (80 min)</p>
+            <p className="font-medium text-slate-900">Double Period</p>
             <p className="text-xs text-slate-500">Toggle if this is a double period</p>
           </div>
           <button
@@ -533,7 +574,7 @@ function ScanContent() {
         {/* Check In Button */}
         <button
           onClick={handleCheckIn}
-          disabled={!selectedSubject || loading || showConflict || (needsReason && !mismatchReason)}
+          disabled={!selectedSubject || loading || showConflict || (needsReason && !effectiveMismatchReason)}
           className="w-full py-4 bg-green-600 text-white rounded-xl text-lg font-bold active:bg-green-700 disabled:opacity-50 transition-colors"
         >
           {loading ? 'Checking In...' : 'Check In'}

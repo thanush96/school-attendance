@@ -2,6 +2,7 @@
 
 import { db } from './db';
 import { createClient } from './supabase-client';
+import { activeSessionDurationMins } from './session-duration';
 
 let syncInProgress = false;
 
@@ -90,7 +91,7 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
   if (profile) {
     const { data: slots } = await supabase
       .from('timetable_slots')
-      .select('*, classrooms(display_name)')
+      .select('*, classrooms(display_name, grade)')
       .eq('teacher_id', profile.id)
       .order('day_of_week')
       .order('period_number');
@@ -107,6 +108,7 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
           teacher_id: s.teacher_id as string,
           subject: s.subject as string,
           classroom_display_name: (s.classrooms as Record<string, string>)?.display_name,
+          grade: (s.classrooms as Record<string, number>)?.grade,
         }))
       );
     }
@@ -141,6 +143,7 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
       .is('check_out_at', null);
 
     if (serverActive) {
+      const cachedSlots = await db.timetableSlots.toArray();
       for (const log of serverActive) {
         const exists = await db.activeSessions.get(log.id);
         if (!exists) {
@@ -152,7 +155,7 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
           const displayName = typeof classroom?.display_name === 'string'
             ? classroom.display_name
             : log.room_code;
-          await db.activeSessions.put({
+          const activeSession = {
             id: log.id,
             teacher_id: log.teacher_id,
             room_code: log.room_code,
@@ -161,6 +164,10 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
             period_type: log.period_type as 'regular' | 'relief' | 'double_period',
             check_in_at: log.check_in_at,
             is_double: log.period_type === 'double_period',
+          };
+          await db.activeSessions.put({
+            ...activeSession,
+            duration_mins: activeSessionDurationMins(activeSession, cachedSlots),
           });
         }
       }

@@ -35,6 +35,7 @@ export interface CachedTimetableSlot {
   teacher_id: string;
   subject: string;
   classroom_display_name?: string;
+  grade?: number;
 }
 
 export interface CachedSubject {
@@ -80,6 +81,7 @@ export interface ActiveSession {
   period_type: 'regular' | 'relief' | 'double_period';
   check_in_at: string;
   is_double: boolean;
+  duration_mins?: number;
 }
 
 export interface CachedSession {

@@ -7,7 +7,6 @@ import {
   Bell,
   CalendarDays,
   ChevronRight,
-  Clock3,
   FileText,
   History,
   LogOut,
@@ -22,9 +21,7 @@ import { QRScanner } from '@/components/QRScanner';
 import { startAutoSync } from '@/lib/sync-engine';
 import { useOnlineStatus } from '@/lib/hooks/use-online-status';
 import { formatTime } from '@/lib/utils';
-
-const PERIOD_DURATION_MINS = 40;
-const DOUBLE_PERIOD_DURATION_MINS = 120;
+import { activeSessionDurationMins } from '@/lib/session-duration';
 
 export default function TeacherHomePage() {
   const { profile, loading } = useProfile();
@@ -60,8 +57,13 @@ export default function TeacherHomePage() {
   useEffect(() => {
     const load = async () => {
       const all = await db.activeSessions.toArray();
-      const mine = profile ? all.filter(s => !s.teacher_id || s.teacher_id === profile.id) : all;
-      setActiveSessions(mine);
+      const mine = (profile ? all.filter(s => !s.teacher_id || s.teacher_id === profile.id) : all);
+      const timetable = await db.timetableSlots.toArray();
+      const sessionsWithDuration = mine.map(session => ({
+        ...session,
+        duration_mins: activeSessionDurationMins(session, timetable),
+      }));
+      setActiveSessions(sessionsWithDuration);
 
       if (profile) {
         const todayStr = new Date().toISOString().split('T')[0];
@@ -129,14 +131,13 @@ export default function TeacherHomePage() {
 
   const activeSession = activeSessions[0] || null;
   const isActive = !!activeSession;
-  const durationMins = isActive
-    ? (activeSession.is_double ? DOUBLE_PERIOD_DURATION_MINS : PERIOD_DURATION_MINS)
-    : PERIOD_DURATION_MINS;
-  const durationSec = durationMins * 60;
+  const durationMins = activeSession?.duration_mins;
+  const durationSec = durationMins ? durationMins * 60 : 0;
+  const hasDuration = durationSec > 0;
   const remainingSec = Math.max(durationSec - elapsedSec, 0);
   const elapsedMins = Math.floor(elapsedSec / 60);
-  const isOvertime = elapsedSec >= durationSec;
-  const progress = isActive ? Math.max(1 - elapsedSec / durationSec, 0) : 0.34;
+  const isOvertime = hasDuration && elapsedSec >= durationSec;
+  const progress = hasDuration ? Math.max(1 - elapsedSec / durationSec, 0) : 0;
   const circumference = 2 * Math.PI * 96;
   const displaySlot = currentSlot || nextSlot;
   const hour = new Date().getHours();
@@ -250,13 +251,13 @@ export default function TeacherHomePage() {
                   />
                 );
               })}
-              <circle
+              {hasDuration && <circle
                 cx="110" cy="110" r="96" fill="none" stroke="url(#session-ring-gradient)" strokeWidth="10"
                 strokeLinecap="round" strokeDasharray={circumference}
                 strokeDashoffset={circumference * (1 - progress)}
                 filter="url(#session-ring-glow)"
                 className="transition-[stroke-dashoffset] duration-1000 ease-linear"
-              />
+              />}
             </svg>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
               {isActive && activeSession ? (
@@ -266,9 +267,13 @@ export default function TeacherHomePage() {
                     <span className="relative h-2.5 w-2.5 rounded-full bg-emerald-400" />
                   </span>
                   <p className={`text-4xl font-semibold tabular-nums tracking-tight ${isOvertime ? 'text-amber-300' : 'text-white'}`}>
-                    {isOvertime ? `+${timerText(elapsedSec - durationSec)}` : timerText(remainingSec)}
+                    {hasDuration
+                      ? (isOvertime ? `+${timerText(elapsedSec - durationSec)}` : timerText(remainingSec))
+                      : timerText(elapsedSec)}
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">{isOvertime ? 'Overtime' : 'remaining'}</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {hasDuration ? (isOvertime ? 'Overtime' : 'remaining') : 'elapsed · no scheduled duration'}
+                  </p>
                   <p className="mt-2 max-w-full truncate text-sm font-semibold text-slate-100">{activeSession.display_name}</p>
                   <div className="mt-1 flex items-center gap-1.5">
                     <span className="max-w-28 truncate rounded-full bg-blue-400/10 px-2 py-0.5 text-[10px] font-medium text-blue-300">{activeSession.subject}</span>
@@ -280,11 +285,7 @@ export default function TeacherHomePage() {
                 <>
                   <QrCode size={34} className="mb-3 text-blue-400" />
                   <p className="text-[17px] font-semibold tracking-tight text-slate-50">Scan QR to Start</p>
-                  <p className="mt-1 text-xs text-slate-400">Class Session: 40 min / 120 min</p>
-                  <div className="mt-4 h-2 w-full max-w-36 overflow-hidden rounded-full bg-slate-700/90">
-                    <div className="h-full w-0 rounded-full bg-gradient-to-r from-blue-500 to-cyan-400" />
-                  </div>
-                  <p className="mt-2 text-xs tabular-nums text-slate-400">0 / 40 min • Not Started</p>
+                  <p className="mt-2 text-xs tabular-nums text-slate-400">0% · Not Started</p>
                 </>
               )}
             </div>
@@ -360,10 +361,9 @@ export default function TeacherHomePage() {
             </span>
             <ChevronRight size={18} className="shrink-0 text-slate-500" />
           </button>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            <QuickAction icon={<UsersRound size={15} />} label="Substitute" />
-            <QuickAction icon={<FileText size={15} />} label="Class Logs" />
-            <QuickAction icon={<Clock3 size={15} />} label="Leave Request" />
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <QuickAction icon={<UsersRound size={15} />} label="Substitute" onClick={() => router.push('/teacher/substitute')} />
+            <QuickAction icon={<FileText size={15} />} label="Class Logs" onClick={() => router.push('/teacher/history')} />
           </div>
         </section>
       </main>
@@ -409,13 +409,12 @@ function ActionCard({ icon, title, subtitle, onClick, badge }: {
   );
 }
 
-function QuickAction({ icon, label }: { icon: React.ReactNode; label: string }) {
+function QuickAction({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
   return (
     <button
       type="button"
-      disabled
-      title={`${label} view coming soon`}
-      className="flex min-w-0 items-center justify-center gap-1.5 rounded-xl border border-slate-600/80 bg-slate-800/80 px-2 py-2.5 text-[11px] font-medium text-slate-300 opacity-80 disabled:cursor-not-allowed"
+      onClick={onClick}
+      className="flex min-w-0 items-center justify-center gap-1.5 rounded-xl border border-slate-600/80 bg-slate-800/80 px-2 py-2.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-700/80"
     >
       <span className="shrink-0 text-blue-300">{icon}</span>
       <span className="truncate">{label}</span>
