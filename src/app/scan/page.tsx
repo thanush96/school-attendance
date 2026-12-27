@@ -16,6 +16,7 @@ import { ArrowLeft, Check, Clock, AlertTriangle, AlertCircle, CheckCircle2 } fro
 
 const MISMATCH_REASONS = [
   { key: 'relief', label: 'Relief', desc: 'Covering an absent teacher' },
+  { key: 'room_change', label: 'Room Change / Correction', desc: 'Correcting a room change or QR scan' },
   { key: 'swap', label: 'Swap', desc: 'Exchanged period with another teacher' },
   { key: 'extra_class', label: 'Extra Class', desc: 'Revision / catch-up' },
   { key: 'practical', label: 'Practical / Lab', desc: 'Lab or practical session' },
@@ -39,6 +40,7 @@ function ScanContent() {
   const roomCode = searchParams.get('room') || '';
   const action = searchParams.get('action') || 'checkin';
   const sessionId = searchParams.get('session') || '';
+  const isSwitch = searchParams.get('switch') === '1';
 
   const [classroom, setClassroom] = useState<CachedClassroom | null>(null);
   const [periods, setPeriods] = useState<CachedPeriod[]>([]);
@@ -46,6 +48,7 @@ function ScanContent() {
   const [lessonNote, setLessonNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const lastTapRef = useRef(0);
 
   // Conflict detection
@@ -56,12 +59,13 @@ function ScanContent() {
   const [approvedGradeNames, setApprovedGradeNames] = useState<string[]>([]);
   const [timetableMatch, setTimetableMatch] = useState<'exact' | 'mismatch' | 'free' | 'unmatched' | null>(null);
   const [scheduledSlot, setScheduledSlot] = useState<CachedTimetableSlot | null>(null);
-  const [mismatchReason, setMismatchReason] = useState('');
+  const [mismatchReason, setMismatchReason] = useState(isSwitch ? 'room_change' : '');
   const isApprovedGrade = !profile || !classroom ||
     (profile.approved_classes || []).length === 0 ||
     profile.approved_classes.includes(classroom.room_code);
   const effectiveMismatchReason = mismatchReason || (!isApprovedGrade ? 'relief' : '');
-  const needsReason = !isApprovedGrade || timetableMatch === 'mismatch' || timetableMatch === 'free';
+  const needsReason = !isApprovedGrade || timetableMatch === 'mismatch' || timetableMatch === 'free' ||
+    (isSwitch && timetableMatch !== 'exact');
   const isWeekend = [0, 6].includes(new Date().getDay());
   const hasNoTimetableMatch = timetableMatch === 'unmatched' ||
     (timetableMatch === null && (isWeekend || (Boolean(roomCode) && !classroom)));
@@ -80,12 +84,12 @@ function ScanContent() {
         const otherSession = allSessions.find(s => s.room_code !== roomCode);
         if (otherSession) {
           setConflictSession(otherSession);
-          setShowConflict(true);
+          setShowConflict(!isSwitch);
         }
       }
     }
     load();
-  }, [roomCode, action]);
+  }, [roomCode, action, isSwitch]);
 
   // Grade + Timetable validation (runs once classroom + profile are ready)
   useEffect(() => {
@@ -131,7 +135,7 @@ function ScanContent() {
           // Free period — no class scheduled
           setTimetableMatch('free');
           setScheduledSlot(null);
-          if (isApprovedGrade) setMismatchReason('extra_class');
+          if (isApprovedGrade) setMismatchReason(isSwitch ? 'room_change' : 'extra_class');
         } else if (
           matchingSlot.room_code === roomCode &&
           (matchingSlot.grade == null || matchingSlot.grade === classroom.grade)
@@ -140,17 +144,17 @@ function ScanContent() {
           setTimetableMatch('exact');
           setScheduledSlot(matchingSlot);
           setSelectedSubject(matchingSlot.subject); // pre-select subject
-          setMismatchReason(''); // no reason needed
+          setMismatchReason(isSwitch ? 'room_change' : ''); // no reason needed
         } else {
           // Different classroom
           setTimetableMatch('mismatch');
           setScheduledSlot(matchingSlot);
-          if (isApprovedGrade) setMismatchReason('swap');
+          if (isApprovedGrade) setMismatchReason(isSwitch ? 'room_change' : 'swap');
         }
       });
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, classroom]);
+  }, [profile, classroom, isSwitch]);
 
   const currentPeriod = getCurrentPeriod(periods.filter(p => !p.is_break));
 
@@ -177,14 +181,12 @@ function ScanContent() {
     }
   }, [action, sessionId]);
 
-  // Auto-close a previous session
-  const autoCloseSession = async (session: ActiveSession) => {
-    if (!profile) return;
-    const checkOutAt = new Date().toISOString();
-    const durationMins = Math.floor(
-      (new Date(checkOutAt).getTime() - new Date(session.check_in_at).getTime()) / 60000
+  const queueSessionCheckout = async (session: ActiveSession, checkOutAt: string) => {
+    if (!profile) throw new Error('Teacher profile is not available');
+    const durationMins = Math.max(
+      0,
+      Math.floor((new Date(checkOutAt).getTime() - new Date(session.check_in_at).getTime()) / 60000)
     );
-
     const existing = await db.syncQueue.get(session.id);
     if (existing) {
       await db.syncQueue.update(session.id, {
@@ -210,80 +212,110 @@ function ScanContent() {
         created_at: checkOutAt,
       });
     }
-
-    await db.activeSessions.delete(session.id);
   };
 
   const handleCheckIn = async () => {
+    if (!selectedSubject || !profile) return;
+    if (needsReason && !effectiveMismatchReason) return;
+
     const now = Date.now();
     if (now - lastTapRef.current < 60000) return;
     lastTapRef.current = now;
 
-    if (!selectedSubject || !profile) return;
-    if (needsReason && !effectiveMismatchReason) return;
     setLoading(true);
+    setSaveError('');
 
-    if (conflictSession) {
-      await autoCloseSession(conflictSession);
-      setConflictSession(null);
-      setShowConflict(false);
+    try {
+      const id = generateUUID();
+      const checkOutAt = new Date().toISOString();
+      const checkInAt = new Date(Date.parse(checkOutAt) + 1).toISOString();
+      const allSlots = await db.timetableSlots.toArray();
+      const timetableDuration = scheduledSlot ? timetableDurationMins(scheduledSlot, allSlots) : undefined;
+      const currentPeriodSchedule = currentPeriod
+        ? periods.find(period => !period.is_break && period.period_number === currentPeriod.period_number)
+        : undefined;
+      const periodStart = currentPeriodSchedule ? timeToMinutes(currentPeriodSchedule.start_time) : Number.NaN;
+      const periodEnd = currentPeriodSchedule ? timeToMinutes(currentPeriodSchedule.end_time) : Number.NaN;
+      const singlePeriodDuration = Number.isFinite(periodStart) && Number.isFinite(periodEnd) && periodEnd > periodStart
+        ? periodEnd - periodStart
+        : undefined;
+      const durationMins = timetableDuration ?? singlePeriodDuration ?? DEFAULT_SINGLE_PERIOD_DURATION_MINS;
+      const isDouble = durationMins > DEFAULT_SINGLE_PERIOD_DURATION_MINS;
+      const periodType = effectiveMismatchReason === 'relief' || !isApprovedGrade
+        ? 'relief'
+        : isDouble ? 'double_period' : 'regular';
+
+      let storedReason: string | undefined;
+      if (needsReason && effectiveMismatchReason) {
+        const parts: string[] = [];
+        if (!isApprovedGrade) parts.push('unapproved_grade');
+        if (timetableMatch === 'mismatch') parts.push('timetable_mismatch');
+        if (timetableMatch === 'free') parts.push('free_period');
+        parts.push(effectiveMismatchReason);
+        storedReason = parts.join(':');
+      }
+
+      const nextQueueItem = {
+        id,
+        type: 'checkin',
+        teacher_id: profile.id,
+        room_code: roomCode,
+        subject: selectedSubject,
+        period_type: periodType,
+        check_in_at: checkInAt,
+        duration_mins: durationMins,
+        mismatch_reason: storedReason,
+        status: 'active',
+        synced: 0,
+        created_at: checkInAt,
+      } as const;
+
+      const nextSession: ActiveSession = {
+        id,
+        teacher_id: profile.id,
+        room_code: roomCode,
+        display_name: classroom?.display_name || roomCode,
+        subject: selectedSubject,
+        period_type: periodType,
+        check_in_at: checkInAt,
+        is_double: isDouble,
+        duration_mins: durationMins,
+      };
+
+      await db.transaction('rw', db.activeSessions, db.syncQueue, async () => {
+        const existingSessions = await db.activeSessions.toArray();
+        const alreadyInTargetRoom = existingSessions.some(session =>
+          session.room_code === roomCode && (!session.teacher_id || session.teacher_id === profile.id)
+        );
+        if (alreadyInTargetRoom) {
+          throw new Error('A session is already active in the scanned room.');
+        }
+
+        const sessionsToClose = existingSessions.filter(session =>
+          session.room_code !== roomCode && (!session.teacher_id || session.teacher_id === profile.id)
+        );
+        for (const previousSession of sessionsToClose) {
+          await queueSessionCheckout(previousSession, checkOutAt);
+          await db.activeSessions.delete(previousSession.id);
+        }
+
+        await db.syncQueue.put(nextQueueItem);
+        await db.activeSessions.put(nextSession);
+      });
+    } catch (error) {
+      console.error('Unable to save check-in or class switch:', error);
+      lastTapRef.current = 0;
+      setLoading(false);
+      setSaveError(
+        error instanceof Error && error.message === 'A session is already active in the scanned room.'
+          ? 'You are already checked into this room. Use Check Out instead of starting another session.'
+          : 'Unable to save the class change. Your current session is unchanged; please try again.'
+      );
+      return;
     }
 
-    const id = generateUUID();
-    const checkInAt = new Date().toISOString();
-    const allSlots = await db.timetableSlots.toArray();
-    const timetableDuration = scheduledSlot ? timetableDurationMins(scheduledSlot, allSlots) : undefined;
-    const currentPeriodSchedule = currentPeriod
-      ? periods.find(period => !period.is_break && period.period_number === currentPeriod.period_number)
-      : undefined;
-    const periodStart = currentPeriodSchedule ? timeToMinutes(currentPeriodSchedule.start_time) : Number.NaN;
-    const periodEnd = currentPeriodSchedule ? timeToMinutes(currentPeriodSchedule.end_time) : Number.NaN;
-    const singlePeriodDuration = Number.isFinite(periodStart) && Number.isFinite(periodEnd) && periodEnd > periodStart
-      ? periodEnd - periodStart
-      : undefined;
-    const durationMins = timetableDuration ?? singlePeriodDuration ?? DEFAULT_SINGLE_PERIOD_DURATION_MINS;
-    const isDouble = durationMins > DEFAULT_SINGLE_PERIOD_DURATION_MINS;
-    const periodType = effectiveMismatchReason === 'relief' || !isApprovedGrade
-      ? 'relief'
-      : isDouble ? 'double_period' : 'regular';
-
-    // Build mismatch_reason string for storage
-    let storedReason: string | undefined;
-    if (needsReason && effectiveMismatchReason) {
-      const parts: string[] = [];
-      if (!isApprovedGrade) parts.push('unapproved_grade');
-      if (timetableMatch === 'mismatch') parts.push('timetable_mismatch');
-      if (timetableMatch === 'free') parts.push('free_period');
-      parts.push(effectiveMismatchReason);
-      storedReason = parts.join(':');
-    }
-
-    await db.syncQueue.put({
-      id,
-      type: 'checkin',
-      teacher_id: profile.id,
-      room_code: roomCode,
-      subject: selectedSubject,
-      period_type: periodType,
-      check_in_at: checkInAt,
-      duration_mins: durationMins,
-      mismatch_reason: storedReason,
-      status: 'active',
-      synced: 0,
-      created_at: checkInAt,
-    });
-
-    await db.activeSessions.put({
-      id,
-      teacher_id: profile.id,
-      room_code: roomCode,
-      display_name: classroom?.display_name || roomCode,
-      subject: selectedSubject,
-      period_type: periodType,
-      check_in_at: checkInAt,
-      is_double: isDouble,
-      duration_mins: durationMins,
-    });
+    setConflictSession(null);
+    setShowConflict(false);
 
     setSubmitted(true);
     setTimeout(() => router.push('/teacher'), 1500);
@@ -352,7 +384,7 @@ function ScanContent() {
   // CHECKOUT VIEW
   if (action === 'checkout' && activeSession) {
     return (
-      <div className="teacher-theme-page min-h-screen bg-slate-50">
+      <div className="teacher-theme-page min-h-screen min-h-[100dvh] bg-slate-50">
         <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
           <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
           <h1 className="font-semibold">Check Out</h1>
@@ -394,7 +426,7 @@ function ScanContent() {
 
   // CHECKIN VIEW (teachers only)
   return (
-    <div className="teacher-theme-page min-h-screen bg-slate-50">
+    <div className="teacher-theme-page min-h-screen min-h-[100dvh] bg-slate-50">
       <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
         <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
         <h1 className="font-semibold">Check In</h1>
@@ -554,12 +586,17 @@ function ScanContent() {
         </div>
 
         {/* Check In Button */}
+        {saveError && (
+          <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+            {saveError}
+          </p>
+        )}
         <button
           onClick={handleCheckIn}
           disabled={!selectedSubject || loading || showConflict || (needsReason && !effectiveMismatchReason)}
           className="w-full py-4 bg-green-600 text-white rounded-xl text-lg font-bold active:bg-green-700 disabled:opacity-50 transition-colors"
         >
-          {loading ? 'Checking In...' : 'Check In'}
+          {loading ? (isSwitch ? 'Switching Class...' : 'Checking In...') : (isSwitch ? 'Check Out & Switch' : 'Check In')}
         </button>
       </main>
     </div>
