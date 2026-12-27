@@ -10,6 +10,7 @@ import {
   History,
   LogOut,
   QrCode,
+  AlertTriangle,
   UsersRound,
   Wifi,
   WifiOff,
@@ -23,6 +24,17 @@ import { formatTime } from '@/lib/utils';
 import { activeSessionDurationMins, isTimeWithinRange, timeToMinutes } from '@/lib/session-duration';
 import { TeacherThemeToggle } from '@/components/TeacherThemeProvider';
 
+interface ScannedRoomDecision {
+  roomCode: string;
+  roomName: string;
+  currentSession: ActiveSession;
+  elapsedMins: number;
+  remainingMins: number | null;
+  targetSlot: CachedTimetableSlot | null;
+  targetOccupiedByOtherTeacher: boolean;
+  occupancyAvailable: boolean;
+}
+
 export default function TeacherHomePage() {
   const { profile, loading } = useProfile();
   const [activeSessions, setActiveSessions] = useState<ActiveSession[]>([]);
@@ -33,6 +45,8 @@ export default function TeacherHomePage() {
   const [pendingCount, setPendingCount] = useState(0);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
+  const [scanDecision, setScanDecision] = useState<ScannedRoomDecision | null>(null);
+  const [targetConflictAcknowledged, setTargetConflictAcknowledged] = useState(false);
   const logoutDialogRef = useRef<HTMLDialogElement>(null);
   const scanTriggerRef = useRef<(() => void) | null>(null);
   const isOnline = useOnlineStatus();
@@ -115,9 +129,92 @@ export default function TeacherHomePage() {
     return () => clearInterval(timer);
   }, [activeSessions]);
 
-  const handleScan = (roomCode: string) => {
-    const session = activeSessions.find(s => s.room_code === roomCode);
-    router.push(session ? `/scan?room=${roomCode}&action=checkout&session=${session.id}` : `/scan?room=${roomCode}`);
+  const handleScan = async (roomCode: string) => {
+    const currentSession = activeSessions[0];
+    if (!currentSession) {
+      router.push(`/scan?room=${encodeURIComponent(roomCode)}`);
+      return;
+    }
+
+    const now = new Date();
+    const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const elapsedMins = Math.max(0, Math.floor((now.getTime() - new Date(currentSession.check_in_at).getTime()) / 60000));
+    const durationMins = currentSession.duration_mins || null;
+    let roomName = roomCode;
+    let targetSlot: CachedTimetableSlot | null = null;
+    let targetOccupiedByOtherTeacher = false;
+    let occupancyAvailable = false;
+
+    try {
+      const [rooms, slots, roomSessions] = await Promise.all([
+        db.classrooms.where('room_code').equals(roomCode).toArray(),
+        db.timetableSlots.toArray(),
+        db.activeSessions.where('room_code').equals(roomCode).toArray(),
+      ]);
+      roomName = rooms[0]?.display_name || roomCode;
+      targetSlot = slots.find(slot =>
+        slot.room_code === roomCode &&
+        slot.day_of_week === now.getDay() &&
+        isTimeWithinRange(nowTime, slot.start_time, slot.end_time)
+      ) || null;
+      const localConflict = roomSessions.find(session => session.teacher_id !== currentSession.teacher_id);
+      if (localConflict) {
+        targetOccupiedByOtherTeacher = true;
+        occupancyAvailable = true;
+      }
+    } catch (error) {
+      console.error('Unable to load cached switch details:', error);
+    }
+
+    if (roomCode !== currentSession.room_code && !targetOccupiedByOtherTeacher && isOnline) {
+      try {
+        const response = await fetch(`/api/attendance/room-conflict?room_code=${encodeURIComponent(roomCode)}`, {
+          cache: 'no-store',
+        });
+        if (response.ok) {
+          const result = await response.json() as { available?: boolean; conflict?: boolean };
+          occupancyAvailable = result.available === true;
+          targetOccupiedByOtherTeacher = occupancyAvailable && result.conflict === true;
+        } else {
+          console.warn('Room occupancy could not be verified:', response.status);
+        }
+      } catch (error) {
+        console.warn('Room occupancy could not be verified:', error);
+      }
+    }
+
+    setTargetConflictAcknowledged(false);
+    setScanDecision({
+      roomCode,
+      roomName,
+      currentSession,
+      elapsedMins,
+      remainingMins: durationMins === null ? null : Math.max(durationMins - elapsedMins, 0),
+      targetSlot,
+      targetOccupiedByOtherTeacher,
+      occupancyAvailable,
+    });
+  };
+
+  const closeScanDecision = () => {
+    setScanDecision(null);
+    setTargetConflictAcknowledged(false);
+  };
+
+  const checkOutSession = (session: ActiveSession) => {
+    router.push(`/scan?room=${encodeURIComponent(session.room_code)}&action=checkout&session=${encodeURIComponent(session.id)}`);
+  };
+
+  const switchToScannedRoom = () => {
+    if (!scanDecision || (scanDecision.targetOccupiedByOtherTeacher && !targetConflictAcknowledged)) return;
+    const targetRoom = scanDecision.roomCode;
+    closeScanDecision();
+    router.push(`/scan?room=${encodeURIComponent(targetRoom)}&switch=1`);
+  };
+
+  const cancelScannedRoom = () => {
+    closeScanDecision();
+    window.setTimeout(() => scanTriggerRef.current?.(), 0);
   };
 
   const handleLogout = async () => {
@@ -262,8 +359,8 @@ export default function TeacherHomePage() {
         <section className="flex flex-col items-center py-1" aria-label="Class session timer">
           <button
             type="button"
-            onClick={() => scanTriggerRef.current?.()}
-            aria-label={isActive ? 'Scan QR code to check out' : 'Scan QR code to start a class'}
+            onClick={() => activeSession ? checkOutSession(activeSession) : scanTriggerRef.current?.()}
+            aria-label={isActive ? `Check out of ${activeSession?.display_name || 'current class'}` : 'Scan QR Code'}
             className="relative aspect-square w-[min(76vw,19rem)] rounded-full outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
           >
             <svg viewBox="0 0 220 220" className="h-full w-full -rotate-90 overflow-visible" aria-hidden="true">
@@ -325,11 +422,14 @@ export default function TeacherHomePage() {
                     {activeSession.is_double && <span className="rounded-full bg-slate-700 px-2 py-0.5 text-[10px] text-slate-300">Double</span>}
                     {activeSession.period_type === 'relief' && <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-300">Relief</span>}
                   </div>
+                  <span className="mt-2 rounded-full bg-rose-500 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
+                    Check Out
+                  </span>
                 </>
               ) : (
                 <>
                   <QrCode size={34} className="mb-3 text-blue-400" />
-                  <p className="text-[17px] font-semibold tracking-tight text-slate-50">Scan QR to Start</p>
+                  <p className="text-[17px] font-semibold tracking-tight text-slate-50">Scan QR Code</p>
                   <p className="mt-2 text-xs tabular-nums text-slate-400">0% · Not Started</p>
                 </>
               )}
@@ -337,19 +437,117 @@ export default function TeacherHomePage() {
           </button>
           {isActive && activeSession && (
             <button
-              onClick={() => router.push(`/scan?room=${activeSession.room_code}&action=checkout&session=${activeSession.id}`)}
-              className="mt-2 rounded-full border border-slate-600 px-4 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-800"
+              onClick={() => scanTriggerRef.current?.()}
+              className="mt-2 rounded-full border border-slate-600 px-4 py-2 text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-800"
             >
-              Check Out
+              Switch / Scan QR
             </button>
           )}
           {isActive && activeSession && (
             <p className="mt-1 text-[10px] tabular-nums text-slate-500">Since {formatTime(activeSession.check_in_at)} · {elapsedMins} min elapsed</p>
           )}
           <div className="mt-4 w-full">
-            <QRScanner onScan={handleScan} triggerRef={scanTriggerRef} />
+            <QRScanner onScan={handleScan} triggerRef={scanTriggerRef} hideTrigger />
           </div>
         </section>
+
+        {scanDecision && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="scan-decision-title"
+              className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#111A2A] p-5 text-white shadow-2xl"
+            >
+              <h2 id="scan-decision-title" className="text-lg font-semibold text-slate-50">
+                {scanDecision.roomCode === scanDecision.currentSession.room_code
+                  ? 'You are already in this class'
+                  : 'Switch to the scanned class?'}
+              </h2>
+              <div className="mt-4 space-y-3 rounded-xl bg-[#151F30] p-3 text-sm">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Current class</p>
+                  <p className="mt-1 font-semibold text-slate-100">{scanDecision.currentSession.display_name} · {scanDecision.currentSession.subject}</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Elapsed {scanDecision.elapsedMins} min
+                    {scanDecision.remainingMins === null ? '' : ` · ${scanDecision.remainingMins} min remaining`}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Scanned class</p>
+                  <p className="mt-1 font-semibold text-slate-100">{scanDecision.roomName}</p>
+                  <p className="text-xs text-slate-400">Room {scanDecision.roomCode}</p>
+                  {scanDecision.targetSlot ? (
+                    <p className="mt-1 text-xs text-emerald-300">Scheduled now: {scanDecision.targetSlot.subject}</p>
+                  ) : scanDecision.roomCode !== scanDecision.currentSession.room_code ? (
+                    <p className="mt-1 text-xs text-amber-300">
+                      No matching schedule is cached. The switch can be recorded as Room Change / Correction.
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              {scanDecision.roomCode !== scanDecision.currentSession.room_code && scanDecision.targetOccupiedByOtherTeacher && (
+                <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200" role="alert">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+                    <p>This room already has an active session from another teacher. Confirm below before overriding.</p>
+                  </div>
+                  <label className="mt-3 flex items-start gap-2 text-xs text-amber-100">
+                    <input
+                      type="checkbox"
+                      checked={targetConflictAcknowledged}
+                      onChange={(event) => setTargetConflictAcknowledged(event.target.checked)}
+                      className="mt-0.5"
+                    />
+                    I understand and still want to switch to this room.
+                  </label>
+                </div>
+              )}
+              {scanDecision.roomCode !== scanDecision.currentSession.room_code &&
+                !scanDecision.occupancyAvailable &&
+                <p className="mt-3 text-xs text-slate-400">
+                  Room occupancy could not be checked. You can still switch; review the schedule and reason before saving.
+                </p>
+              }
+
+              <div className="mt-5 grid gap-2">
+                {scanDecision.roomCode === scanDecision.currentSession.room_code ? (
+                  <button
+                    type="button"
+                    onClick={() => checkOutSession(scanDecision.currentSession)}
+                    className="w-full rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white"
+                  >
+                    Check Out / End Class
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={switchToScannedRoom}
+                    disabled={scanDecision.targetOccupiedByOtherTeacher && !targetConflictAcknowledged}
+                    className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Check Out &amp; Switch
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closeScanDecision}
+                  className="w-full rounded-xl border border-slate-600 px-4 py-3 text-sm font-semibold text-slate-200"
+                >
+                  Keep Current Class
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelScannedRoom}
+                  className="w-full rounded-xl px-4 py-2 text-sm text-slate-400"
+                >
+                  Cancel
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
 
         <section className="flex items-center gap-3 rounded-2xl border border-amber-300/25 bg-amber-400/[0.08] px-4 py-3" aria-live="polite">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-300/10 text-amber-300">
