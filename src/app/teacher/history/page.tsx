@@ -79,12 +79,12 @@ export default function HistoryPage() {
       setHasMore(history.length > pageLimit);
       setItems(history.slice(0, pageLimit));
       setLoading(false);
+      setLoadingMore(false);
     }
     load();
   }, [profile, pageLimit]);
 
   const handleLoadMore = () => { setLoadingMore(true); setPageLimit(p => p + 20); };
-  useEffect(() => { if (loadingMore) setLoadingMore(false); }, [items, loadingMore]);
 
   const todayStr = new Date().toISOString().split('T')[0];
   const todayItems = items.filter(i => i.check_in_at.startsWith(todayStr));
@@ -96,51 +96,51 @@ export default function HistoryPage() {
   return (
     <div>
       {/* Compact Header */}
-      <header className="bg-white border-b border-[#E2E8F0] px-4 py-2.5 flex items-center justify-between">
-        <h1 className="font-bold text-sm text-[#0F172A]">Attendance History</h1>
-        <SyncStatusPill />
+      <header className="flex items-center justify-between border-b border-slate-700/70 bg-[#111A2A] px-4 py-2.5">
+        <h1 className="text-sm font-bold text-slate-50">Attendance History</h1>
+        <SyncStatusPill variant="dark" />
       </header>
 
-      <main className="px-4 py-3 max-w-lg mx-auto">
+      <main className="mx-auto max-w-lg px-4 py-3 text-white">
         {/* KPI Bar */}
-        <div className="bg-white border border-[#E2E8F0] rounded-xl mb-3 overflow-hidden">
-          <div className="px-3 py-1.5 bg-[#F8FAFC] border-b border-[#E2E8F0]">
-            <p className="text-[10px] font-semibold text-[#64748B] uppercase tracking-wider">Today</p>
+        <div className="mb-3 overflow-hidden rounded-xl border border-slate-700/80 bg-[#151F30]">
+          <div className="border-b border-slate-700/80 bg-[#111A2A] px-3 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Today</p>
           </div>
-          <div className="grid grid-cols-4 divide-x divide-[#E2E8F0]">
+          <div className="grid grid-cols-4 divide-x divide-slate-700/80">
             <div className="px-2 py-2 text-center">
-              <p className="text-base font-black text-[#0F172A] tabular-nums">{todayItems.length}</p>
-              <p className="text-[9px] text-[#64748B] leading-tight">Periods</p>
+              <p className="text-base font-black tabular-nums text-slate-100">{todayItems.length}</p>
+              <p className="text-[9px] leading-tight text-slate-400">Periods</p>
             </div>
             <div className="px-2 py-2 text-center">
-              <p className="text-base font-black text-[#0F172A] tabular-nums">{todayMins}</p>
-              <p className="text-[9px] text-[#64748B] leading-tight">Minutes</p>
+              <p className="text-base font-black tabular-nums text-slate-100">{todayMins}</p>
+              <p className="text-[9px] leading-tight text-slate-400">Minutes</p>
             </div>
             <div className="px-2 py-2 text-center">
-              <p className="text-base font-black text-[#059669] tabular-nums">{syncedCount}</p>
-              <p className="text-[9px] text-[#64748B] leading-tight">Synced</p>
+              <p className="text-base font-black tabular-nums text-emerald-300">{syncedCount}</p>
+              <p className="text-[9px] leading-tight text-slate-400">Synced</p>
             </div>
             <div className="px-2 py-2 text-center">
-              <p className="text-base font-black text-[#D97706] tabular-nums">{pendingCount}</p>
-              <p className="text-[9px] text-[#64748B] leading-tight">Pending</p>
+              <p className="text-base font-black tabular-nums text-amber-300">{pendingCount}</p>
+              <p className="text-[9px] leading-tight text-slate-400">Pending</p>
             </div>
           </div>
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center py-16">
-            <div className="w-6 h-6 border-2 border-[#1D4ED8] border-t-transparent rounded-full animate-spin" />
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#54A6FF] border-t-transparent" />
           </div>
         ) : items.length === 0 ? (
           <div className="text-center py-16">
-            <Clock size={28} className="mx-auto mb-2 text-[#CBD5E1]" />
-            <p className="text-xs text-[#94A3B8]">No attendance records yet</p>
+            <Clock size={28} className="mx-auto mb-2 text-slate-500" />
+            <p className="text-xs text-slate-400">No attendance records yet</p>
           </div>
         ) : (
           <>
             {todayItems.length > 0 && (
               <div className="mb-4">
-                <p className="text-[10px] font-semibold text-[#64748B] uppercase tracking-wider mb-1.5 px-1">Today</p>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Today</p>
                 <div className="space-y-1.5">
                   {todayItems.map(item => <HistoryRow key={item.id} item={item} />)}
                 </div>
@@ -148,7 +148,7 @@ export default function HistoryPage() {
             )}
             {olderItems.length > 0 && (
               <div>
-                <p className="text-[10px] font-semibold text-[#64748B] uppercase tracking-wider mb-1.5 px-1">Earlier</p>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Earlier</p>
                 <div className="space-y-1.5">
                   {olderItems.map(item => <HistoryRow key={item.id} item={item} />)}
                 </div>
@@ -156,7 +156,7 @@ export default function HistoryPage() {
             )}
             {hasMore && (
               <button onClick={handleLoadMore} disabled={loadingMore}
-                className="w-full py-2.5 mt-3 bg-white border border-[#E2E8F0] rounded-xl text-xs font-medium text-[#64748B] active:bg-slate-50 disabled:opacity-50 flex items-center justify-center gap-1">
+                className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl border border-slate-700/80 bg-[#151F30] py-2.5 text-xs font-medium text-slate-300 active:bg-slate-800 disabled:opacity-50">
                 <ChevronDown size={14} />
                 {loadingMore ? 'Loading...' : 'Load More'}
               </button>
@@ -173,55 +173,55 @@ function HistoryRow({ item }: { item: HistoryItem }) {
   const isAutoClose = item.status === 'auto_closed';
 
   return (
-    <div className={`bg-white border rounded-lg overflow-hidden flex ${
-      !item.synced ? 'border-[#F59E0B]/40' : isActive ? 'border-[#059669]/40' : 'border-[#E2E8F0]'
+    <div className={`flex overflow-hidden rounded-lg border bg-[#151F30] ${
+      !item.synced ? 'border-amber-400/40' : isActive ? 'border-emerald-400/40' : 'border-slate-700/80'
     }`}>
       {/* Left accent */}
       <div className={`w-1 shrink-0 ${
-        isActive ? 'bg-[#059669]' : !item.synced ? 'bg-[#F59E0B]' : isAutoClose ? 'bg-[#EF4444]' : 'bg-[#059669]'
+        isActive ? 'bg-emerald-400' : !item.synced ? 'bg-amber-400' : isAutoClose ? 'bg-red-400' : 'bg-emerald-400'
       }`} />
 
-      <div className="flex-1 px-3 py-2 min-w-0">
+      <div className="min-w-0 flex-1 px-3 py-2">
         {/* Primary row */}
         <div className="flex items-center justify-between gap-2">
-          <p className="font-semibold text-sm text-[#0F172A] truncate">{item.display_name || item.room_code}</p>
-          <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-            <span className="text-xs text-[#64748B]">
+          <p className="truncate text-sm font-semibold text-slate-100">{item.display_name || item.room_code}</p>
+          <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
+            <span className="text-xs text-slate-400">
               {formatTime(item.check_in_at)}
               {item.check_out_at && ` – ${formatTime(item.check_out_at)}`}
             </span>
             {item.duration_mins != null && (
-              <span className="text-xs font-bold text-[#0F172A] tabular-nums">{item.duration_mins}m</span>
+              <span className="text-xs font-bold tabular-nums text-slate-100">{item.duration_mins}m</span>
             )}
           </div>
         </div>
 
         {/* Secondary row */}
-        <div className="flex items-center justify-between mt-1">
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-[10px] font-semibold bg-[#1D4ED8]/10 text-[#1D4ED8] px-1.5 py-0.5 rounded">{item.subject}</span>
-            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
-              item.period_type === 'relief' ? 'bg-[#F59E0B]/10 text-[#D97706]' :
-              item.period_type === 'double_period' ? 'bg-purple-100 text-purple-700' :
-              'bg-[#F1F5F9] text-[#64748B]'
+        <div className="mt-1 flex items-center justify-between">
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="rounded bg-blue-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-300">{item.subject}</span>
+            <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+              item.period_type === 'relief' ? 'bg-amber-400/10 text-amber-300' :
+              item.period_type === 'double_period' ? 'bg-purple-400/10 text-purple-300' :
+              'bg-slate-700 text-slate-300'
             }`}>
               {item.period_type === 'double_period' ? 'Double' : item.period_type === 'relief' ? 'Relief' : 'Regular'}
             </span>
-            {isActive && <span className="text-[10px] font-semibold bg-[#059669]/10 text-[#059669] px-1.5 py-0.5 rounded">Active</span>}
-            {isAutoClose && <span className="text-[10px] font-semibold bg-red-100 text-red-600 px-1.5 py-0.5 rounded flex items-center gap-0.5"><AlertTriangle size={9} />Auto</span>}
+            {isActive && <span className="rounded bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">Active</span>}
+            {isAutoClose && <span className="flex items-center gap-0.5 rounded bg-red-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-red-300"><AlertTriangle size={9} />Auto</span>}
           </div>
           <div className="shrink-0 ml-1">
             {item.synced ? (
-              <Check size={14} className="text-[#059669]" />
+              <Check size={14} className="text-emerald-300" />
             ) : (
-              <Upload size={14} className="text-[#F59E0B]" />
+              <Upload size={14} className="text-amber-300" />
             )}
           </div>
         </div>
 
         {/* Lesson note */}
         {item.lesson_note && (
-          <p className="text-[10px] text-[#94A3B8] mt-0.5 truncate italic">&ldquo;{item.lesson_note}&rdquo;</p>
+          <p className="mt-0.5 truncate text-[10px] italic text-slate-400">&ldquo;{item.lesson_note}&rdquo;</p>
         )}
       </div>
     </div>
