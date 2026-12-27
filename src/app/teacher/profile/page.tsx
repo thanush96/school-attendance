@@ -7,6 +7,7 @@ import { db } from '@/lib/db';
 import { useProfile } from '@/lib/hooks/use-profile';
 import { useOnlineStatus } from '@/lib/hooks/use-online-status';
 import { useSyncStatus } from '@/lib/hooks/use-sync-status';
+import { TeacherThemeToggle } from '@/components/TeacherThemeProvider';
 
 export default function TeacherProfilePage() {
   const { profile } = useProfile();
@@ -38,10 +39,13 @@ export default function TeacherProfilePage() {
   };
 
   return (
-    <div className="min-h-screen text-white">
+    <div className="teacher-theme-page min-h-screen text-white">
       <header className="border-b border-slate-700/70 bg-[#111A2A] px-5 pb-5 pt-4">
         <div className="mx-auto max-w-lg">
-          <h1 className="text-lg font-semibold text-slate-50">Profile</h1>
+          <div className="flex items-center justify-between">
+            <h1 className="text-lg font-semibold text-slate-50">Profile</h1>
+            <TeacherThemeToggle />
+          </div>
           <div className="mt-5 flex items-center gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-blue-300/20 bg-gradient-to-br from-blue-500/30 to-cyan-400/10 text-xl font-bold text-blue-200">
               {initials || <UserRound size={25} />}

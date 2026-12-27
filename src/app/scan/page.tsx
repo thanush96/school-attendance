@@ -6,7 +6,12 @@ import { db, type CachedClassroom, type CachedPeriod, type ActiveSession, type C
 import { useProfile } from '@/lib/hooks/use-profile';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
 import { generateUUID, getCurrentPeriod, elapsedMinutes, formatTime } from '@/lib/utils';
-import { timeToMinutes, timetableDurationMins } from '@/lib/session-duration';
+import {
+  DEFAULT_SINGLE_PERIOD_DURATION_MINS,
+  isTimeWithinRange,
+  timeToMinutes,
+  timetableDurationMins,
+} from '@/lib/session-duration';
 import { ArrowLeft, Check, Clock, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const MISMATCH_REASONS = [
@@ -20,7 +25,7 @@ const MISMATCH_REASONS = [
 
 export default function ScanPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center"><div className="animate-pulse text-slate-400">Loading...</div></div>}>
+    <Suspense fallback={<div className="teacher-theme-page min-h-screen bg-slate-50 flex items-center justify-center"><div className="animate-pulse text-slate-400">Loading...</div></div>}>
       <ScanContent />
     </Suspense>
   );
@@ -38,7 +43,6 @@ function ScanContent() {
   const [classroom, setClassroom] = useState<CachedClassroom | null>(null);
   const [periods, setPeriods] = useState<CachedPeriod[]>([]);
   const [selectedSubject, setSelectedSubject] = useState('');
-  const [isDouble, setIsDouble] = useState(false);
   const [lessonNote, setLessonNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -110,7 +114,7 @@ function ScanContent() {
 
     db.periods.orderBy('period_number').toArray().then(allPeriods => {
       const teachingPeriods = allPeriods.filter(p => !p.is_break);
-      const activePeriod = teachingPeriods.find(p => currentTime >= p.start_time && currentTime <= p.end_time);
+      const activePeriod = teachingPeriods.find(p => isTimeWithinRange(currentTime, p.start_time, p.end_time));
       if (!activePeriod) {
         setTimetableMatch('unmatched'); // Between periods / outside school hours.
         setScheduledSlot(null);
@@ -227,30 +231,21 @@ function ScanContent() {
 
     const id = generateUUID();
     const checkInAt = new Date().toISOString();
+    const allSlots = await db.timetableSlots.toArray();
+    const timetableDuration = scheduledSlot ? timetableDurationMins(scheduledSlot, allSlots) : undefined;
+    const currentPeriodSchedule = currentPeriod
+      ? periods.find(period => !period.is_break && period.period_number === currentPeriod.period_number)
+      : undefined;
+    const periodStart = currentPeriodSchedule ? timeToMinutes(currentPeriodSchedule.start_time) : Number.NaN;
+    const periodEnd = currentPeriodSchedule ? timeToMinutes(currentPeriodSchedule.end_time) : Number.NaN;
+    const singlePeriodDuration = Number.isFinite(periodStart) && Number.isFinite(periodEnd) && periodEnd > periodStart
+      ? periodEnd - periodStart
+      : undefined;
+    const durationMins = timetableDuration ?? singlePeriodDuration ?? DEFAULT_SINGLE_PERIOD_DURATION_MINS;
+    const isDouble = durationMins > DEFAULT_SINGLE_PERIOD_DURATION_MINS;
     const periodType = effectiveMismatchReason === 'relief' || !isApprovedGrade
       ? 'relief'
       : isDouble ? 'double_period' : 'regular';
-    const allSlots = await db.timetableSlots.toArray();
-    const durationSlot = scheduledSlot;
-    const durationMins = durationSlot
-      ? timetableDurationMins(durationSlot, allSlots, isDouble)
-      : currentPeriod
-        ? (() => {
-            const period = periods.find(p => !p.is_break && p.period_number === currentPeriod.period_number);
-            if (!period) return undefined;
-            let endTime = period.end_time;
-            if (isDouble) {
-              const nextPeriod = periods.find(p =>
-                !p.is_break &&
-                p.period_number === period.period_number + 1 &&
-                timeToMinutes(p.start_time) === timeToMinutes(period.end_time)
-              );
-              if (nextPeriod) endTime = nextPeriod.end_time;
-            }
-            const duration = timeToMinutes(endTime) - timeToMinutes(period.start_time);
-            return duration > 0 ? duration : undefined;
-          })()
-        : undefined;
 
     // Build mismatch_reason string for storage
     let storedReason: string | undefined;
@@ -271,6 +266,7 @@ function ScanContent() {
       subject: selectedSubject,
       period_type: periodType,
       check_in_at: checkInAt,
+      duration_mins: durationMins,
       mismatch_reason: storedReason,
       status: 'active',
       synced: 0,
@@ -340,7 +336,7 @@ function ScanContent() {
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-green-50 flex items-center justify-center">
+      <div className="teacher-theme-page min-h-screen bg-green-50 flex items-center justify-center">
         <div className="text-center">
           <div className="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-4">
             <Check size={40} className="text-white" />
@@ -356,8 +352,8 @@ function ScanContent() {
   // CHECKOUT VIEW
   if (action === 'checkout' && activeSession) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+      <div className="teacher-theme-page min-h-screen bg-slate-50">
+        <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
           <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
           <h1 className="font-semibold">Check Out</h1>
           <SyncStatusPill />
@@ -398,8 +394,8 @@ function ScanContent() {
 
   // CHECKIN VIEW (teachers only)
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+    <div className="teacher-theme-page min-h-screen bg-slate-50">
+      <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
         <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
         <h1 className="font-semibold">Check In</h1>
         <SyncStatusPill />
@@ -555,20 +551,6 @@ function ScanContent() {
               </button>
             ))}
           </div>
-        </div>
-
-        {/* Double Period Toggle */}
-        <div className="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-4">
-          <div>
-            <p className="font-medium text-slate-900">Double Period</p>
-            <p className="text-xs text-slate-500">Toggle if this is a double period</p>
-          </div>
-          <button
-            onClick={() => setIsDouble(!isDouble)}
-            className={`w-12 h-7 rounded-full transition-colors ${isDouble ? 'bg-purple-600' : 'bg-slate-300'}`}
-          >
-            <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform mx-1 ${isDouble ? 'translate-x-5' : ''}`} />
-          </button>
         </div>
 
         {/* Check In Button */}

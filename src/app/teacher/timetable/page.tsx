@@ -4,10 +4,13 @@ import { useEffect, useState } from 'react';
 import { db, type CachedTimetableSlot, type CachedPeriod } from '@/lib/db';
 import { useProfile } from '@/lib/hooks/use-profile';
 import { cacheProfileAndClassrooms } from '@/lib/sync-engine';
-import { Clock, MapPin, BookOpen } from 'lucide-react';
+import { Clock, MapPin, BookOpen, Check } from 'lucide-react';
+import { isTimeWithinRange, timeToMinutes } from '@/lib/session-duration';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+
+type SlotApproval = 'approved' | 'pending' | 'unassigned';
 
 // Chronological schedule order including breaks
 type ScheduleRow =
@@ -27,6 +30,32 @@ const SCHEDULE_ORDER: ScheduleRow[] = [
   { type: 'period', period_number: 7 },
   { type: 'period', period_number: 8 },
 ];
+
+function getSlotApproval(slot: CachedTimetableSlot): SlotApproval {
+  const record = slot as CachedTimetableSlot & Record<string, unknown>;
+  const flags = [record.approved, record.is_approved, record.isApproved];
+
+  for (const flag of flags) {
+    if (typeof flag === 'boolean') return flag ? 'approved' : 'pending';
+  }
+
+  const statuses = [record.approval_status, record.approvalStatus, record.status];
+  for (const status of statuses) {
+    if (typeof status !== 'string') continue;
+    const normalized = status.trim().toLowerCase();
+    if (['pending', 'unapproved', 'rejected', 'draft'].includes(normalized)) return 'pending';
+    if (['approved', 'assigned'].includes(normalized)) return 'approved';
+    if (['unassigned', 'free'].includes(normalized)) return 'unassigned';
+  }
+
+  return getAssignedSubject(slot) ? 'approved' : 'unassigned';
+}
+
+function getAssignedSubject(slot: CachedTimetableSlot) {
+  const record = slot as CachedTimetableSlot & Record<string, unknown>;
+  const assignedSubject = record.assignedSubject ?? record.assigned_subject ?? slot.subject;
+  return typeof assignedSubject === 'string' && assignedSubject.trim() ? assignedSubject.trim() : '';
+}
 
 export default function TeacherTimetablePage() {
   const { profile } = useProfile();
@@ -62,8 +91,9 @@ export default function TeacherTimetablePage() {
   const now = new Date();
   const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-  const currentSlot = isToday ? daySlots.find(s => currentTime >= s.start_time && currentTime <= s.end_time) : null;
-  const nextSlot = isToday ? daySlots.find(s => s.start_time > currentTime) : null;
+  const currentSlot = isToday ? daySlots.find(s => isTimeWithinRange(currentTime, s.start_time, s.end_time)) : null;
+  const currentTimeMinutes = timeToMinutes(currentTime);
+  const nextSlot = isToday ? daySlots.find(s => timeToMinutes(s.start_time) > currentTimeMinutes) : null;
   const highlightSlot = currentSlot || nextSlot;
 
   const getPeriodInfo = (num: number) => {
@@ -84,6 +114,26 @@ export default function TeacherTimetablePage() {
     return `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')}`;
   };
 
+  const getDurationMinutes = (start: string, end: string) => {
+    const parseTime = (time: string) => {
+      if (!/^\d{1,2}:\d{2}(?::\d{2})?$/.test(time)) return null;
+      const [hour, minute] = time.split(':').map(Number);
+      if (hour > 23 || minute > 59) return null;
+      return hour * 60 + minute;
+    };
+    const startMinutes = parseTime(start);
+    const endMinutes = parseTime(end);
+    if (startMinutes === null || endMinutes === null) return null;
+    const duration = (endMinutes - startMinutes + 1440) % 1440;
+    return duration > 0 ? duration : null;
+  };
+
+  const formatPeriodTime = (start: string, end: string) => {
+    if (!start || !end) return '';
+    const duration = getDurationMinutes(start, end);
+    return `${formatTime(start)} - ${formatTime(end)}${duration ? ` · ${duration} min` : ''}`;
+  };
+
   // Check if a break row is current
   const isBreakCurrent = (start: string, end: string) => {
     if (!isToday) return false;
@@ -99,7 +149,7 @@ export default function TeacherTimetablePage() {
         <h1 className="font-bold text-lg text-slate-50">My Timetable</h1>
       </header>
 
-      <main className="mx-auto max-w-lg space-y-4 p-4 text-white">
+      <main className="teacher-theme-page mx-auto max-w-lg space-y-4 p-4 text-white">
         {/* Up Next / Current Period highlight */}
         {highlightSlot && isToday && (
           <div className={`rounded-2xl border p-4 ${currentSlot ? 'border-blue-400/30 bg-blue-500/15 text-white' : 'border-amber-300/25 bg-amber-400/[0.08] text-slate-100'}`}>
@@ -150,15 +200,31 @@ export default function TeacherTimetablePage() {
           })}
         </div>
 
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[10px] text-slate-400" aria-label="Timetable legend">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-3 w-[3px] rounded-full bg-emerald-400" />
+            Approved
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-amber-300" />
+            Pending / Unassigned
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-slate-600" />
+            Free / Break
+          </span>
+        </div>
+
         {/* Chronological schedule list */}
         <div className="space-y-1.5">
           {SCHEDULE_ORDER.map((row) => {
             if (row.type === 'break') {
               const isCurrent = isBreakCurrent(row.start_time, row.end_time);
+              const duration = getDurationMinutes(row.start_time, row.end_time);
               return (
                 <div
                   key={`break-${row.label}`}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-lg ${
+                  className={`flex items-center gap-3 px-3 py-2 rounded-lg opacity-75 ${
                     isCurrent
                       ? 'bg-amber-400/[0.08] border border-amber-300/30'
                       : 'bg-[#151F30] border border-slate-700/70'
@@ -171,7 +237,10 @@ export default function TeacherTimetablePage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-xs text-slate-300">{row.label}</p>
-                    <p className="text-[10px] text-slate-500">{formatTimeShort(row.start_time)} - {formatTimeShort(row.end_time)}</p>
+                    <p className="text-[10px] text-slate-500">
+                      {formatTimeShort(row.start_time)} - {formatTimeShort(row.end_time)}
+                      {duration ? ` · ${duration} min` : ''}
+                    </p>
                   </div>
                 </div>
               );
@@ -183,13 +252,15 @@ export default function TeacherTimetablePage() {
             const isCurrent = currentSlot?.period_number === row.period_number;
             const startTime = periodInfo?.start_time || '';
             const endTime = periodInfo?.end_time || '';
+            const approval = slot ? getSlotApproval(slot) : 'unassigned';
 
             if (!slot) {
               // Free period
+              const duration = getDurationMinutes(startTime, endTime);
               return (
                 <div
                   key={`period-${row.period_number}`}
-                  className="flex items-center gap-3 rounded-lg border border-slate-700/70 bg-[#151F30] px-3 py-2.5"
+                  className="flex items-center gap-3 rounded-lg border border-slate-700/70 bg-[#151F30] px-3 py-2.5 opacity-60"
                 >
                   <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-800 text-sm font-bold text-slate-500">
                     {row.period_number}
@@ -197,32 +268,51 @@ export default function TeacherTimetablePage() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm italic text-slate-400">Free period</p>
                     {startTime && (
-                      <p className="text-[10px] text-slate-500">{formatTimeShort(startTime)} - {formatTimeShort(endTime)}</p>
+                      <p className="text-[10px] text-slate-500">
+                        {formatTimeShort(startTime)} - {formatTimeShort(endTime)}
+                        {duration ? ` · ${duration} min` : ''}
+                      </p>
                     )}
                   </div>
                 </div>
               );
             }
 
+            const isApproved = approval === 'approved';
             return (
               <div
                 key={`period-${row.period_number}`}
-                className={`flex items-center gap-3 p-3 rounded-xl ${
-                  isCurrent
-                    ? 'bg-blue-500/10 border-2 border-blue-400'
-                    : 'bg-[#151F30] border border-slate-700/80'
-                }`}
+                className={`flex items-center gap-3 rounded-xl border border-l-4 p-3 ${
+                  isApproved
+                    ? 'border-emerald-300/30 border-l-emerald-400 bg-emerald-400/[0.08]'
+                    : 'border-amber-300/30 border-l-amber-300 bg-amber-400/[0.06]'
+                } ${isCurrent ? 'ring-1 ring-blue-400/50' : ''}`}
               >
-                <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold ${
-                  isCurrent ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-300'
+                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${
+                  isApproved
+                    ? 'bg-emerald-400/20 text-emerald-100'
+                    : approval === 'pending'
+                      ? 'bg-amber-300/15 text-amber-100'
+                      : 'bg-slate-800 text-slate-400'
                 }`}>
                   {row.period_number}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-slate-100">{slot.subject}</p>
-                  <p className="text-xs text-slate-400">{slot.classroom_display_name || slot.room_code}</p>
-                  <p className="text-xs text-slate-500">{formatTime(slot.start_time)} - {formatTime(slot.end_time)}</p>
+                  <p className="text-sm font-semibold text-slate-100">{getAssignedSubject(slot) || 'Unassigned period'}</p>
+                  <p className={`text-xs font-medium ${isApproved ? 'text-emerald-100/90' : 'text-slate-400'}`}>
+                    {typeof slot.grade === 'number' ? `Grade ${slot.grade}` : slot.classroom_display_name || slot.room_code}
+                    {slot.grade !== undefined && slot.classroom_display_name ? ` · ${slot.classroom_display_name}` : ''}
+                  </p>
+                  <p className="text-xs text-slate-400">{formatPeriodTime(slot.start_time || startTime, slot.end_time || endTime)}</p>
                 </div>
+                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${
+                  isApproved
+                    ? 'bg-emerald-300/15 text-emerald-200'
+                    : 'bg-amber-300/15 text-amber-200'
+                }`}>
+                  {isApproved && <Check size={12} aria-hidden="true" />}
+                  {isApproved ? 'Approved' : approval === 'pending' ? 'Pending' : 'Unassigned'}
+                </span>
               </div>
             );
           })}

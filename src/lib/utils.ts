@@ -1,3 +1,5 @@
+import { isTimeWithinRange } from '@/lib/session-duration';
+
 export function generateUUID(): string {
   return crypto.randomUUID();
 }
@@ -27,7 +29,7 @@ export function getCurrentPeriod(periods: { period_number: number; start_time: s
   const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
   for (const p of periods) {
-    if (currentTime >= p.start_time && currentTime <= p.end_time) {
+    if (isTimeWithinRange(currentTime, p.start_time, p.end_time)) {
       return { period_number: p.period_number, label: p.label };
     }
   }

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { TeacherThemeProvider } from "@/components/TeacherThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -7,7 +8,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
     title: "Palchenai TMV",
   },
   icons: {
@@ -23,10 +24,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2563eb",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#0B1220" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B1220" },
+  ],
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -35,19 +40,23 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className="bg-slate-50 text-slate-900 antialiased">
-        {children}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
+      <body className="text-slate-900 antialiased">
+        <div className="app-shell">
+          <TeacherThemeProvider>
+            {children}
+          </TeacherThemeProvider>
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `
               if ('serviceWorker' in navigator) {
                 window.addEventListener('load', () => {
                   navigator.serviceWorker.register('/sw.js').catch(() => {});
                 });
               }
             `,
-          }}
-        />
+            }}
+          />
+        </div>
       </body>
     </html>
   );
