@@ -1,17 +1,30 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import {
+  Bell,
+  CalendarDays,
+  ChevronRight,
+  Clock3,
+  FileText,
+  History,
+  LogOut,
+  QrCode,
+  UsersRound,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import { db, type ActiveSession, type CachedTimetableSlot } from '@/lib/db';
 import { useProfile } from '@/lib/hooks/use-profile';
 import { QRScanner } from '@/components/QRScanner';
 import { startAutoSync } from '@/lib/sync-engine';
 import { useOnlineStatus } from '@/lib/hooks/use-online-status';
 import { formatTime } from '@/lib/utils';
-import { LogOut, Calendar, ClockArrowDown, QrCode, Wifi, WifiOff } from 'lucide-react';
 
 const PERIOD_DURATION_MINS = 40;
-const DOUBLE_PERIOD_DURATION_MINS = 80;
+const DOUBLE_PERIOD_DURATION_MINS = 120;
 
 export default function TeacherHomePage() {
   const { profile, loading } = useProfile();
@@ -22,10 +35,27 @@ export default function TeacherHomePage() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const scanTriggerRef = useRef<(() => void) | null>(null);
   const isOnline = useOnlineStatus();
   const router = useRouter();
 
   useEffect(() => { startAutoSync(); }, []);
+
+  useEffect(() => {
+    const openScanner = () => scanTriggerRef.current?.();
+    window.addEventListener('teacher-scan-request', openScanner);
+
+    if (!loading && window.sessionStorage.getItem('teacher-scan-request') === '1') {
+      window.sessionStorage.removeItem('teacher-scan-request');
+      const timer = window.setTimeout(openScanner, 0);
+      return () => {
+        window.clearTimeout(timer);
+        window.removeEventListener('teacher-scan-request', openScanner);
+      };
+    }
+
+    return () => window.removeEventListener('teacher-scan-request', openScanner);
+  }, [loading]);
 
   useEffect(() => {
     const load = async () => {
@@ -51,6 +81,9 @@ export default function TeacherHomePage() {
 
           const upcoming = mySlots.filter(s => s.start_time > now).sort((a, b) => a.start_time.localeCompare(b.start_time));
           setNextSlot(upcoming[0] || null);
+        } else {
+          setCurrentSlot(null);
+          setNextSlot(null);
         }
       }
     };
@@ -59,21 +92,20 @@ export default function TeacherHomePage() {
     return () => clearInterval(interval);
   }, [profile]);
 
-  // High-frequency timer for active session
   useEffect(() => {
-    if (activeSessions.length === 0) { setElapsedSec(0); return; }
+    if (activeSessions.length === 0) return;
     const tick = () => {
-      const s = activeSessions[0];
-      if (s) setElapsedSec(Math.floor((Date.now() - new Date(s.check_in_at).getTime()) / 1000));
+      const session = activeSessions[0];
+      if (session) setElapsedSec(Math.floor((Date.now() - new Date(session.check_in_at).getTime()) / 1000));
     };
     tick();
-    const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
   }, [activeSessions]);
 
   const handleScan = (roomCode: string) => {
-    const s = activeSessions.find(s => s.room_code === roomCode);
-    router.push(s ? `/scan?room=${roomCode}&action=checkout&session=${s.id}` : `/scan?room=${roomCode}`);
+    const session = activeSessions.find(s => s.room_code === roomCode);
+    router.push(session ? `/scan?room=${roomCode}&action=checkout&session=${session.id}` : `/scan?room=${roomCode}`);
   };
 
   const handleLogout = async () => {
@@ -89,8 +121,8 @@ export default function TeacherHomePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
-        <div className="w-6 h-6 border-2 border-[#1D4ED8] border-t-transparent rounded-full animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-[#0B1220]">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#54A6FF] border-t-transparent" />
       </div>
     );
   }
@@ -100,228 +132,293 @@ export default function TeacherHomePage() {
   const durationMins = isActive
     ? (activeSession.is_double ? DOUBLE_PERIOD_DURATION_MINS : PERIOD_DURATION_MINS)
     : PERIOD_DURATION_MINS;
+  const durationSec = durationMins * 60;
+  const remainingSec = Math.max(durationSec - elapsedSec, 0);
   const elapsedMins = Math.floor(elapsedSec / 60);
-  const isOvertime = elapsedMins >= durationMins;
-  const progress = isActive ? Math.min(elapsedSec / (durationMins * 60), 1) : 0;
-  const circumference = 2 * Math.PI * 88;
+  const isOvertime = elapsedSec >= durationSec;
+  const progress = isActive ? Math.max(1 - elapsedSec / durationSec, 0) : 0.34;
+  const circumference = 2 * Math.PI * 96;
+  const displaySlot = currentSlot || nextSlot;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const timerText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-  const fmtTime12 = (t: string) => {
-    const [h, m] = t.split(':').map(Number);
+  const fmtTime12 = (time: string) => {
+    const [h, m] = time.split(':').map(Number);
     return `${h > 12 ? h - 12 : h || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
   };
 
-  const fmtElapsed = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m}:${String(s).padStart(2, '0')}`;
-  };
-
-  const displaySlot = currentSlot || nextSlot;
-  const slotLabel = currentSlot ? 'Current Period' : 'Up Next';
+  const statusHeading = activeSession
+    ? `In class — ${activeSession.display_name}`
+    : currentSlot
+      ? `Current class — ${currentSlot.subject}`
+      : displaySlot
+        ? `Up next — ${displaySlot.subject}`
+        : new Date().getDay() === 0 || new Date().getDay() === 6
+          ? 'Weekend — No active classes today'
+          : 'No upcoming class today';
+  const statusDetail = activeSession
+    ? `${activeSession.subject} · Started ${formatTime(activeSession.check_in_at)}`
+    : displaySlot
+      ? `${displaySlot.classroom_display_name || displaySlot.room_code} · ${fmtTime12(displaySlot.start_time)}`
+      : 'Your schedule is up to date';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 shrink-0">
-        <div className="px-4 py-3 max-w-lg mx-auto space-y-2.5">
-          {/* Row 1: Logo + Name/ID + Status icon + Logout icon */}
-          <div className="flex items-start gap-3">
-            <img src="/school-logo.png" alt="School" className="w-10 h-10 rounded-lg object-contain shrink-0" />
-            <div className="flex-1 min-w-0 pt-0.5">
-              <h1 className="font-semibold text-[#0F172A] text-[15px] leading-snug break-words">
-                {profile?.title} {profile?.full_name}
+    <div className="min-h-screen bg-[#0B1220] text-white">
+      <header className="border-b border-slate-700/70 bg-[#111A2A]">
+        <div className="mx-auto max-w-lg space-y-3 px-5 pb-3 pt-4">
+          <div className="flex items-center gap-3">
+            <Image src="/school-logo.png" alt="School" width={48} height={48} className="h-12 w-12 shrink-0 rounded-full object-contain" />
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-[15px] font-semibold leading-5 text-slate-50">
+                {[profile?.title, profile?.full_name].filter(Boolean).join(' ') || 'Teacher'}
               </h1>
+              <p className="mt-0.5 text-sm text-slate-400">{greeting}</p>
             </div>
-            <div className="flex items-center gap-0.5 shrink-0 pt-1">
-              <div
-                title={isOnline && pendingCount === 0 ? 'Synced' : isOnline ? `${pendingCount} pending` : 'Offline'}
-                aria-label={isOnline && pendingCount === 0 ? 'Synced' : isOnline ? `${pendingCount} pending` : 'Offline'}
-                className={`p-2 rounded-lg ${
-                  isOnline && pendingCount === 0
-                    ? 'text-green-500'
-                    : isOnline
-                    ? 'text-amber-500'
-                    : 'text-slate-400'
-                }`}
+            <div className="flex shrink-0 items-center gap-1">
+              <button type="button" disabled title="Notifications coming soon" aria-label="Notifications coming soon" className="rounded-lg p-2 text-slate-400 opacity-75">
+                <Bell size={19} />
+              </button>
+              <span
+                title={isOnline ? (pendingCount ? `${pendingCount} pending sync` : 'Online') : 'Offline'}
+                aria-label={isOnline ? 'Online' : 'Offline'}
+                className={`rounded-lg p-2 ${isOnline ? 'text-emerald-400' : 'text-slate-500'}`}
               >
-                {isOnline ? <Wifi size={16} /> : <WifiOff size={16} />}
-              </div>
+                {isOnline ? <Wifi size={19} /> : <WifiOff size={19} />}
+              </span>
               <button
                 onClick={handleLogout}
                 disabled={isLoggingOut}
                 title="Sign out"
                 aria-label="Sign out"
-                className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
+                className="rounded-lg p-2 text-rose-400 transition-colors hover:bg-rose-400/10 disabled:opacity-50"
               >
-                <LogOut size={16} className={isLoggingOut ? 'animate-spin' : ''} />
+                <LogOut size={19} className={isLoggingOut ? 'animate-spin' : ''} />
               </button>
             </div>
           </div>
-          {/* Row 3: Subject pills */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
-              {(profile?.subjects || []).map(s => (
-                <span key={s} className="px-2.5 py-0.5 bg-[#1D4ED8]/8 text-[#1D4ED8] rounded-full text-[11px] font-semibold whitespace-nowrap">{s}</span>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {(profile?.subjects || []).map(subject => (
+                <span key={subject} className="rounded-full border border-blue-400/15 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-300">
+                  {subject}
+                </span>
               ))}
             </div>
-            <span className="text-[11px] text-[#64748B] tabular-nums font-medium shrink-0 ml-2" aria-label={`Fingerprint ID ${profile?.staff_id}`}>
+            <span className="shrink-0 text-xs font-medium tabular-nums text-slate-400" aria-label={`Fingerprint ID ${profile?.staff_id}`}>
               FP #{profile?.staff_id}
             </span>
           </div>
         </div>
       </header>
 
-      {/* Main */}
-      <main className="flex-1 flex flex-col items-center px-4 py-4 max-w-lg mx-auto w-full gap-3">
-
-        {/* ═══ CIRCULAR HERO ═══ */}
-        <div className="flex flex-col items-center pt-2 pb-1">
-          {isActive && activeSession ? (
-            /* Active: Live timer ring */
-            <>
-              <div className="relative w-52 h-52">
-                <svg viewBox="0 0 200 200" className="w-full h-full -rotate-90">
-                  <circle cx="100" cy="100" r="88" fill="none" stroke="#E2E8F0" strokeWidth="8" />
-                  <circle
-                    cx="100" cy="100" r="88"
-                    fill="none"
-                    stroke={isOvertime ? '#F59E0B' : '#059669'}
-                    strokeWidth="8"
+      <main className="mx-auto flex w-full max-w-lg flex-col gap-4 px-4 pb-8 pt-4">
+        <section className="flex flex-col items-center py-1" aria-label="Class session timer">
+          <button
+            type="button"
+            onClick={() => scanTriggerRef.current?.()}
+            aria-label={isActive ? 'Scan QR code to check out' : 'Scan QR code to start a class'}
+            className="relative aspect-square w-[min(76vw,19rem)] rounded-full outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+          >
+            <svg viewBox="0 0 220 220" className="h-full w-full -rotate-90 overflow-visible" aria-hidden="true">
+              <defs>
+                <linearGradient id="session-ring-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#2563EB" />
+                  <stop offset="100%" stopColor="#22D3EE" />
+                </linearGradient>
+                <filter id="session-ring-glow" x="-60%" y="-60%" width="220%" height="220%">
+                  <feGaussianBlur stdDeviation="3" result="blur" />
+                  <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+                </filter>
+              </defs>
+              <circle cx="110" cy="110" r="96" fill="none" stroke="#283449" strokeWidth="12" />
+              {Array.from({ length: 60 }, (_, index) => {
+                const angle = (index * 6 * Math.PI) / 180;
+                const major = index % 5 === 0;
+                const start = major ? 82 : 86;
+                const end = major ? 92 : 90;
+                return (
+                  <line
+                    key={index}
+                    x1={110 + Math.cos(angle) * start}
+                    y1={110 + Math.sin(angle) * start}
+                    x2={110 + Math.cos(angle) * end}
+                    y2={110 + Math.sin(angle) * end}
+                    stroke={major ? '#7C8BA3' : '#46546A'}
+                    strokeWidth={major ? 1.8 : 1}
                     strokeLinecap="round"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={circumference * (1 - progress)}
-                    className="transition-[stroke-dashoffset] duration-1000 ease-linear"
                   />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="relative flex h-2 w-2 mb-1.5">
-                    <span className="animate-ping absolute h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative rounded-full h-2 w-2 bg-emerald-500" />
+                );
+              })}
+              <circle
+                cx="110" cy="110" r="96" fill="none" stroke="url(#session-ring-gradient)" strokeWidth="10"
+                strokeLinecap="round" strokeDasharray={circumference}
+                strokeDashoffset={circumference * (1 - progress)}
+                filter="url(#session-ring-glow)"
+                className="transition-[stroke-dashoffset] duration-1000 ease-linear"
+              />
+            </svg>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
+              {isActive && activeSession ? (
+                <>
+                  <span className="mb-1.5 flex h-2.5 w-2.5">
+                    <span className="absolute h-2.5 w-2.5 animate-ping rounded-full bg-emerald-400 opacity-60" />
+                    <span className="relative h-2.5 w-2.5 rounded-full bg-emerald-400" />
                   </span>
-                  <p className={`text-3xl font-black tabular-nums ${isOvertime ? 'text-amber-600' : 'text-[#0F172A]'}`}>
-                    {fmtElapsed(elapsedSec)}
+                  <p className={`text-4xl font-semibold tabular-nums tracking-tight ${isOvertime ? 'text-amber-300' : 'text-white'}`}>
+                    {isOvertime ? `+${timerText(elapsedSec - durationSec)}` : timerText(remainingSec)}
                   </p>
-                  {isOvertime && <p className="text-[10px] font-bold text-amber-600 mt-0.5">+ Overtime</p>}
-                  <p className="text-xs text-[#64748B] mt-1.5 font-medium">{activeSession.display_name}</p>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-medium">{activeSession.subject}</span>
-                    {activeSession.period_type === 'relief' && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-medium">Relief</span>}
-                    {activeSession.is_double && <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-medium">Double</span>}
+                  <p className="mt-1 text-xs text-slate-400">{isOvertime ? 'Overtime' : 'remaining'}</p>
+                  <p className="mt-2 max-w-full truncate text-sm font-semibold text-slate-100">{activeSession.display_name}</p>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <span className="max-w-28 truncate rounded-full bg-blue-400/10 px-2 py-0.5 text-[10px] font-medium text-blue-300">{activeSession.subject}</span>
+                    {activeSession.is_double && <span className="rounded-full bg-slate-700 px-2 py-0.5 text-[10px] text-slate-300">Double</span>}
+                    {activeSession.period_type === 'relief' && <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-300">Relief</span>}
                   </div>
-                </div>
-              </div>
-
-              <button
-                onClick={() => router.push(`/scan?room=${activeSession.room_code}&action=checkout&session=${activeSession.id}`)}
-                className="mt-2 px-10 py-3 bg-red-600 text-white rounded-xl text-sm font-bold active:bg-red-700 transition-colors"
-              >
-                Check Out
-              </button>
-              <p className="text-[10px] text-[#94A3B8] mt-1.5 tabular-nums">Since {formatTime(activeSession.check_in_at)}</p>
-            </>
-          ) : (
-            /* Idle: Scan QR hero */
-            <>
-              <div className="relative w-48 h-48 mb-2">
-                <svg viewBox="0 0 200 200" className="w-full h-full pointer-events-none">
-                  <circle cx="100" cy="100" r="92" fill="none" stroke="#E2E8F0" strokeWidth="2" />
-                  <circle cx="100" cy="100" r="82" fill="none" stroke="#BFDBFE" strokeWidth="3" strokeDasharray="8 4" />
-                  <circle cx="100" cy="100" r="70" fill="#EFF6FF" />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <QrCode size={40} className="text-[#1D4ED8]" />
-                  <p className="text-sm font-bold text-[#1D4ED8] mt-2">Scan QR</p>
-                  <p className="text-[10px] text-[#64748B]">Start Class</p>
-                </div>
-              </div>
-              <div className="w-full">
-                <QRScanner onScan={handleScan} />
-              </div>
-            </>
+                </>
+              ) : (
+                <>
+                  <QrCode size={34} className="mb-3 text-blue-400" />
+                  <p className="text-[17px] font-semibold tracking-tight text-slate-50">Scan QR to Start</p>
+                  <p className="mt-1 text-xs text-slate-400">Class Session: 40 min / 120 min</p>
+                  <div className="mt-4 h-2 w-full max-w-36 overflow-hidden rounded-full bg-slate-700/90">
+                    <div className="h-full w-0 rounded-full bg-gradient-to-r from-blue-500 to-cyan-400" />
+                  </div>
+                  <p className="mt-2 text-xs tabular-nums text-slate-400">0 / 40 min • Not Started</p>
+                </>
+              )}
+            </div>
+          </button>
+          {isActive && activeSession && (
+            <button
+              onClick={() => router.push(`/scan?room=${activeSession.room_code}&action=checkout&session=${activeSession.id}`)}
+              className="mt-2 rounded-full border border-slate-600 px-4 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-800"
+            >
+              Check Out
+            </button>
           )}
-        </div>
-
-        {/* ═══ NEXT / CURRENT PERIOD CARD ═══ */}
-        {displaySlot ? (
-          <div className="w-full bg-white border border-[#E2E8F0] rounded-xl px-4 py-3">
-            <div className="flex items-center gap-3">
-              <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-                currentSlot ? 'bg-emerald-50 border border-emerald-200' : 'bg-blue-50 border border-blue-200'
-              }`}>
-                <span className={`text-sm font-black ${currentSlot ? 'text-emerald-700' : 'text-[#1D4ED8]'}`}>
-                  P{displaySlot.period_number}
-                </span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className={`text-[10px] font-semibold uppercase tracking-wider ${
-                  currentSlot ? 'text-emerald-600' : 'text-[#1D4ED8]'
-                }`}>{slotLabel}</p>
-                <p className="text-sm font-semibold text-[#0F172A] truncate">
-                  {displaySlot.subject} &middot; {displaySlot.classroom_display_name || displaySlot.room_code}
-                </p>
-                <p className="text-[10px] text-[#64748B] tabular-nums">
-                  {fmtTime12(displaySlot.start_time)} – {fmtTime12(displaySlot.end_time)}
-                </p>
-              </div>
-            </div>
+          {isActive && activeSession && (
+            <p className="mt-1 text-[10px] tabular-nums text-slate-500">Since {formatTime(activeSession.check_in_at)} · {elapsedMins} min elapsed</p>
+          )}
+          <div className="mt-4 w-full">
+            <QRScanner onScan={handleScan} triggerRef={scanTriggerRef} />
           </div>
-        ) : (
-          <div className="w-full bg-white border border-[#E2E8F0] rounded-xl px-4 py-4 text-center">
-            <p className="text-xs text-[#94A3B8] font-medium">
-              {new Date().getDay() >= 1 && new Date().getDay() <= 5
-                ? 'No upcoming class today'
-                : 'Weekend — no classes'}
-            </p>
-          </div>
-        )}
+        </section>
 
-        {/* ═══ TODAY'S SUMMARY ═══ */}
-        <div className="w-full bg-white border border-[#E2E8F0] rounded-xl">
-          <div className="grid grid-cols-3 divide-x divide-[#E2E8F0]">
-            <div className="px-3 py-2.5 text-center">
-              <p className="text-lg font-black text-[#0F172A] tabular-nums">{todayCount}</p>
-              <p className="text-[10px] text-[#64748B]">Periods</p>
-            </div>
-            <div className="px-3 py-2.5 text-center">
-              <p className={`text-lg font-black tabular-nums ${activeSessions.length > 0 ? 'text-[#059669]' : 'text-[#0F172A]'}`}>
-                {activeSessions.length}
-              </p>
-              <p className="text-[10px] text-[#64748B]">Active</p>
-            </div>
-            <div className="px-3 py-2.5 text-center">
-              <p className={`text-lg font-black tabular-nums ${pendingCount > 0 ? 'text-amber-600' : 'text-[#0F172A]'}`}>
-                {pendingCount}
-              </p>
-              <p className="text-[10px] text-[#64748B]">Pending</p>
-            </div>
+        <section className="flex items-center gap-3 rounded-2xl border border-amber-300/25 bg-amber-400/[0.08] px-4 py-3" aria-live="polite">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-300/10 text-amber-300">
+            <CalendarDays size={20} />
           </div>
-        </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-100">{statusHeading}</p>
+            <p className="mt-0.5 truncate text-xs text-slate-400">{statusDetail}</p>
+          </div>
+          {displaySlot && (
+            <button onClick={() => router.push('/teacher/timetable')} aria-label="Open timetable" className="shrink-0 text-slate-500">
+              <ChevronRight size={19} />
+            </button>
+          )}
+        </section>
 
-        {/* ═══ 2-COLUMN ACTION CARDS ═══ */}
-        <div className="w-full grid grid-cols-2 gap-3 pb-2">
+        <section className="grid grid-cols-3 gap-2.5" aria-label="Today's attendance summary">
+          <StatCard label="Periods" value={todayCount} icon={<CalendarDays size={14} />} />
+          <StatCard label="Active" value={activeSessions.length} dot="bg-emerald-400" />
+          <StatCard label="Pending" value={pendingCount} dot="bg-amber-400" />
+        </section>
+
+        <section className="grid grid-cols-2 gap-3">
+          <ActionCard
+            icon={<CalendarDays size={20} />}
+            title="Timetable"
+            subtitle="View full schedule"
+            onClick={() => router.push('/teacher/timetable')}
+          />
+          <ActionCard
+            icon={<History size={21} />}
+            title="History"
+            subtitle="Past sessions"
+            onClick={() => router.push('/teacher/history')}
+            badge={todayCount > 0 ? todayCount : undefined}
+          />
+        </section>
+
+        <section className="rounded-2xl border border-slate-700/80 bg-[#151F30] p-4">
           <button
             onClick={() => router.push('/teacher/timetable')}
-            className="flex flex-col items-center justify-center gap-1.5 bg-white border border-[#E2E8F0] rounded-xl py-5 active:bg-slate-50 transition-colors"
-            style={{ minHeight: 72 }}
+            className="flex w-full items-center gap-3 text-left"
           >
-            <Calendar size={22} className="text-[#1D4ED8]" />
-            <span className="text-xs font-semibold text-[#0F172A]">Timetable</span>
-          </button>
-          <button
-            onClick={() => router.push('/teacher/history')}
-            className="relative flex flex-col items-center justify-center gap-1.5 bg-white border border-[#E2E8F0] rounded-xl py-5 active:bg-slate-50 transition-colors"
-            style={{ minHeight: 72 }}
-          >
-            <ClockArrowDown size={22} className="text-[#64748B]" />
-            <span className="text-xs font-semibold text-[#0F172A]">History</span>
-            {todayCount > 0 && (
-              <span className="absolute top-2 right-2 min-w-[18px] h-[18px] bg-[#1D4ED8] text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
-                {todayCount}
+            <CalendarDays size={19} className="shrink-0 text-blue-400" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-slate-100">Next Scheduled Class</span>
+              <span className="mt-1 block truncate text-xs text-slate-400">
+                {displaySlot
+                  ? `${displaySlot.subject} · ${displaySlot.classroom_display_name || displaySlot.room_code} · ${fmtTime12(displaySlot.start_time)}`
+                  : new Date().getDay() === 0 || new Date().getDay() === 6
+                    ? 'Weekend — no classes scheduled'
+                    : 'No upcoming class today'}
               </span>
-            )}
+            </span>
+            <ChevronRight size={18} className="shrink-0 text-slate-500" />
           </button>
-        </div>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <QuickAction icon={<UsersRound size={15} />} label="Substitute" />
+            <QuickAction icon={<FileText size={15} />} label="Class Logs" />
+            <QuickAction icon={<Clock3 size={15} />} label="Leave Request" />
+          </div>
+        </section>
       </main>
     </div>
+  );
+}
+
+function StatCard({ label, value, icon, dot }: { label: string; value: number; icon?: React.ReactNode; dot?: string }) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-slate-700/80 bg-[#151F30] px-3 py-3">
+      <p className="text-2xl font-semibold leading-7 tabular-nums text-white">{value}</p>
+      <p className="mt-1.5 flex items-center gap-1.5 truncate text-xs text-slate-400">
+        {dot ? <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} /> : icon}
+        {label}
+      </p>
+    </div>
+  );
+}
+
+function ActionCard({ icon, title, subtitle, onClick, badge }: {
+  icon: React.ReactNode;
+  title: string;
+  subtitle: string;
+  onClick: () => void;
+  badge?: number;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="relative flex min-w-0 items-center gap-3 rounded-2xl border border-slate-700/80 bg-[#151F30] p-3.5 text-left transition-colors hover:bg-[#1A2639]"
+    >
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400">{icon}</span>
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold text-slate-100">{title}</span>
+        <span className="mt-0.5 block truncate text-xs text-slate-400">{subtitle}</span>
+      </span>
+      {badge !== undefined && (
+        <span className="absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-500 px-1 text-[10px] font-bold text-white">
+          {badge}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function QuickAction({ icon, label }: { icon: React.ReactNode; label: string }) {
+  return (
+    <button
+      type="button"
+      disabled
+      title={`${label} view coming soon`}
+      className="flex min-w-0 items-center justify-center gap-1.5 rounded-xl border border-slate-600/80 bg-slate-800/80 px-2 py-2.5 text-[11px] font-medium text-slate-300 opacity-80 disabled:cursor-not-allowed"
+    >
+      <span className="shrink-0 text-blue-300">{icon}</span>
+      <span className="truncate">{label}</span>
+    </button>
   );
 }
