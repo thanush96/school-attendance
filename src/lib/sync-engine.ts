@@ -109,6 +109,14 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
           subject: s.subject as string,
           classroom_display_name: (s.classrooms as Record<string, string>)?.display_name,
           grade: (s.classrooms as Record<string, number>)?.grade,
+          approved: typeof s.approved === 'boolean' ? s.approved : undefined,
+          is_approved: typeof s.is_approved === 'boolean' ? s.is_approved : undefined,
+          isApproved: typeof s.isApproved === 'boolean' ? s.isApproved : undefined,
+          approval_status: typeof s.approval_status === 'string' ? s.approval_status : undefined,
+          approvalStatus: typeof s.approvalStatus === 'string' ? s.approvalStatus : undefined,
+          status: typeof s.status === 'string' ? s.status : undefined,
+          assigned_subject: typeof s.assigned_subject === 'string' ? s.assigned_subject : undefined,
+          assignedSubject: typeof s.assignedSubject === 'string' ? s.assignedSubject : undefined,
         }))
       );
     }

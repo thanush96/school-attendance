@@ -17,10 +17,10 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
   const teacherPage = pathname.startsWith('/teacher');
 
   return (
-    <div className={`min-h-screen bg-[#0B1220] ${teacherPage ? 'pb-20' : ''}`}>
+    <div className={`teacher-theme-shell min-h-screen bg-[#0B1220] ${teacherPage ? 'pb-20' : ''}`}>
       {children}
       {teacherPage && (
-        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-700/70 bg-[#101827]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+        <nav className="teacher-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-slate-700/70 bg-[#101827]/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-xl">
           <div className="mx-auto flex max-w-lg">
             {[...tabs, { href: '/teacher/profile', label: 'Profile', icon: UserRound }].map(({ href, label, icon: Icon, exact }) => {
               const active = label === 'Scan' ? false : exact ? pathname === href : pathname.startsWith(href);

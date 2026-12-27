@@ -36,6 +36,14 @@ export interface CachedTimetableSlot {
   subject: string;
   classroom_display_name?: string;
   grade?: number;
+  approved?: boolean | null;
+  is_approved?: boolean | null;
+  isApproved?: boolean | null;
+  approval_status?: string | null;
+  approvalStatus?: string | null;
+  status?: string | null;
+  assigned_subject?: string | null;
+  assignedSubject?: string | null;
 }
 
 export interface CachedSubject {

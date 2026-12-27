@@ -101,7 +101,7 @@ export default function HistoryPage() {
         <SyncStatusPill variant="dark" />
       </header>
 
-      <main className="mx-auto max-w-lg px-4 py-3 text-white">
+      <main className="teacher-theme-page mx-auto max-w-lg px-4 py-3 text-white">
         {/* KPI Bar */}
         <div className="mb-3 overflow-hidden rounded-xl border border-slate-700/80 bg-[#151F30]">
           <div className="border-b border-slate-700/80 bg-[#111A2A] px-3 py-1.5">

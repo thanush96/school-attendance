@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
-  Bell,
   CalendarDays,
   ChevronRight,
   FileText,
@@ -21,7 +20,8 @@ import { QRScanner } from '@/components/QRScanner';
 import { startAutoSync } from '@/lib/sync-engine';
 import { useOnlineStatus } from '@/lib/hooks/use-online-status';
 import { formatTime } from '@/lib/utils';
-import { activeSessionDurationMins } from '@/lib/session-duration';
+import { activeSessionDurationMins, isTimeWithinRange, timeToMinutes } from '@/lib/session-duration';
+import { TeacherThemeToggle } from '@/components/TeacherThemeProvider';
 
 export default function TeacherHomePage() {
   const { profile, loading } = useProfile();
@@ -32,11 +32,18 @@ export default function TeacherHomePage() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
+  const logoutDialogRef = useRef<HTMLDialogElement>(null);
   const scanTriggerRef = useRef<(() => void) | null>(null);
   const isOnline = useOnlineStatus();
   const router = useRouter();
 
   useEffect(() => { startAutoSync(); }, []);
+
+  useEffect(() => {
+    const dialog = logoutDialogRef.current;
+    if (showLogoutConfirmation && dialog && !dialog.open) dialog.showModal();
+  }, [showLogoutConfirmation]);
 
   useEffect(() => {
     const openScanner = () => scanTriggerRef.current?.();
@@ -78,10 +85,13 @@ export default function TeacherHomePage() {
           const mySlots = slots.filter(s => s.teacher_id === profile.id);
           const now = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
 
-          const cur = mySlots.find(s => now >= s.start_time && now <= s.end_time);
+          const cur = mySlots.find(s => isTimeWithinRange(now, s.start_time, s.end_time));
           setCurrentSlot(cur || null);
 
-          const upcoming = mySlots.filter(s => s.start_time > now).sort((a, b) => a.start_time.localeCompare(b.start_time));
+          const nowMinutes = timeToMinutes(now);
+          const upcoming = mySlots
+            .filter(s => timeToMinutes(s.start_time) > nowMinutes)
+            .sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
           setNextSlot(upcoming[0] || null);
         } else {
           setCurrentSlot(null);
@@ -123,7 +133,7 @@ export default function TeacherHomePage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0B1220]">
+      <div className="teacher-theme-page flex min-h-screen items-center justify-center bg-[#0B1220]">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#54A6FF] border-t-transparent" />
       </div>
     );
@@ -165,7 +175,7 @@ export default function TeacherHomePage() {
       : 'Your schedule is up to date';
 
   return (
-    <div className="min-h-screen bg-[#0B1220] text-white">
+    <div className="teacher-theme-page min-h-screen bg-[#0B1220] text-white">
       <header className="border-b border-slate-700/70 bg-[#111A2A]">
         <div className="mx-auto max-w-lg space-y-3 px-5 pb-3 pt-4">
           <div className="flex items-center gap-3">
@@ -177,9 +187,7 @@ export default function TeacherHomePage() {
               <p className="mt-0.5 text-sm text-slate-400">{greeting}</p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <button type="button" disabled title="Notifications coming soon" aria-label="Notifications coming soon" className="rounded-lg p-2 text-slate-400 opacity-75">
-                <Bell size={19} />
-              </button>
+              <TeacherThemeToggle />
               <span
                 title={isOnline ? (pendingCount ? `${pendingCount} pending sync` : 'Online') : 'Offline'}
                 aria-label={isOnline ? 'Online' : 'Offline'}
@@ -188,13 +196,13 @@ export default function TeacherHomePage() {
                 {isOnline ? <Wifi size={19} /> : <WifiOff size={19} />}
               </span>
               <button
-                onClick={handleLogout}
+                onClick={() => setShowLogoutConfirmation(true)}
                 disabled={isLoggingOut}
-                title="Sign out"
-                aria-label="Sign out"
+                title={isLoggingOut ? 'Signing out' : 'Sign out'}
+                aria-label={isLoggingOut ? 'Signing out' : 'Sign out'}
                 className="rounded-lg p-2 text-rose-400 transition-colors hover:bg-rose-400/10 disabled:opacity-50"
               >
-                <LogOut size={19} className={isLoggingOut ? 'animate-spin' : ''} />
+                <LogOut size={19} />
               </button>
             </div>
           </div>
@@ -212,6 +220,43 @@ export default function TeacherHomePage() {
           </div>
         </div>
       </header>
+
+      <dialog
+        ref={logoutDialogRef}
+        onClose={() => setShowLogoutConfirmation(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) logoutDialogRef.current?.close();
+        }}
+        aria-labelledby="logout-dialog-title"
+        aria-describedby="logout-dialog-description"
+        className="logout-dialog m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-700 bg-[#111A2A] text-white shadow-2xl backdrop:bg-black/70"
+      >
+        <h2 id="logout-dialog-title" className="text-lg font-semibold text-slate-50">Log out?</h2>
+        <p id="logout-dialog-description" className="mt-2 text-sm text-slate-300">
+          Are you sure you want to log out?
+        </p>
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            autoFocus
+            onClick={() => logoutDialogRef.current?.close()}
+            className="rounded-xl border border-slate-600 px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-700/50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              logoutDialogRef.current?.close();
+              void handleLogout();
+            }}
+            disabled={isLoggingOut}
+            className="rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-600 disabled:opacity-50"
+          >
+            {isLoggingOut ? 'Signing out…' : 'Log Out'}
+          </button>
+        </div>
+      </dialog>
 
       <main className="mx-auto flex w-full max-w-lg flex-col gap-4 px-4 pb-8 pt-4">
         <section className="flex flex-col items-center py-1" aria-label="Class session timer">
