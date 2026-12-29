@@ -191,19 +191,25 @@ export function QRScanner({ onScan, triggerRef, hideTrigger = false }: QRScanner
 
   if (isOpen) {
     return (
-      <div className="fixed inset-0 z-50 bg-black">
-        <div className="relative h-full">
-          <button
-            onClick={stopScanner}
-            className="absolute top-4 right-4 z-10 p-2 bg-white/80 rounded-full"
-          >
-            <X size={24} />
-          </button>
-          <div className="flex items-center justify-center h-full">
+      <div className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-black">
+        <div className="relative h-full w-full">
+          <div className="absolute inset-0 z-0 flex items-center justify-center">
             <div id="qr-reader" ref={containerRef} className="w-full max-w-sm" />
             {!cameraReady && (
-              <p className="absolute text-white text-sm">Starting camera...</p>
+              <p className="absolute z-10 text-sm text-white">Starting camera...</p>
             )}
+          </div>
+          <div className="absolute inset-x-0 top-0 z-30 flex items-center justify-between pt-[calc(env(safe-area-inset-top)+0.75rem)] px-4 pb-3">
+            <h2 className="text-sm font-semibold text-white">Scan QR Code</h2>
+            <button
+              type="button"
+              onClick={stopScanner}
+              aria-label="Close QR scanner"
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-white/20 bg-slate-950/75 px-4 text-white backdrop-blur-sm"
+            >
+              <X size={20} aria-hidden="true" />
+              <span>Close</span>
+            </button>
           </div>
         </div>
       </div>

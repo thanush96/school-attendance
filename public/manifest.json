@@ -4,8 +4,8 @@
   "description": "Teacher attendance tracking for BT/KK/Palchenai Tamil Maha Vidyalayam",
   "start_url": "/login",
   "display": "standalone",
-  "background_color": "#0B1220",
-  "theme_color": "#0B1220",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
   "orientation": "portrait",
   "icons": [
     {

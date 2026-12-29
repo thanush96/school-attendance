@@ -10,6 +10,12 @@ export const metadata: Metadata = {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "Palchenai TMV",
+    startupImage: [
+      {
+        url: "/icons/apple-startup-390x844.png",
+        media: "(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)",
+      },
+    ],
   },
   icons: {
     icon: [
@@ -25,8 +31,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0B1220" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B1220" },
+    { media: "(prefers-color-scheme: light)", color: "#090d16" },
+    { media: "(prefers-color-scheme: dark)", color: "#090d16" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -38,10 +44,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <head>
+        <meta name="apple-mobile-web-app-capable" content="yes" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className="text-slate-900 antialiased">
-        <div className="app-shell">
+      <body className="bg-[var(--app-bg)] text-[var(--app-fg)] antialiased">
+        <div className="app-shell bg-[var(--app-bg)] text-[var(--app-fg)]">
           <TeacherThemeProvider>
             {children}
           </TeacherThemeProvider>
