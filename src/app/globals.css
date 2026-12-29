@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+:root {
+  --bg-app: #090d16;
+  --app-bg: var(--bg-app);
+  --app-fg: #f8fafc;
+  color-scheme: dark;
+}
+
 * {
   -webkit-tap-highlight-color: transparent;
 }
@@ -7,7 +14,7 @@
 html,
 body {
   min-height: 100%;
-  background: #0B1220;
+  background: var(--app-bg);
   overscroll-behavior-y: none;
 }
 
@@ -16,7 +23,7 @@ body {
   min-height: 100dvh;
   padding-top: env(safe-area-inset-top, 0);
   padding-bottom: env(safe-area-inset-bottom, 0);
-  background: #0B1220;
+  background: var(--app-bg);
 }
 
 .logout-dialog {
@@ -90,6 +97,8 @@ body {
   }
 
   html[data-teacher-theme="light"] {
+    --bg-app: #F8FAFC;
+    --app-fg: #0F172A;
     --teacher-page-background: #F8FAFC;
     --teacher-header-surface: #FFFFFF;
     --teacher-card-surface: #FFFFFF;
@@ -218,6 +227,8 @@ body {
   }
 
   html[data-teacher-theme="dark"] {
+    --bg-app: #090d16;
+    --app-fg: #F8FAFC;
     color-scheme: dark;
   }
 
