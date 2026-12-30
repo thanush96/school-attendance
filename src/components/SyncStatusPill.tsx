@@ -5,11 +5,10 @@ import { useSyncStatus } from '@/lib/hooks/use-sync-status';
 import { RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 
-export function SyncStatusPill({ variant = 'light' }: { variant?: 'light' | 'dark' }) {
+export function SyncStatusPill() {
   const isOnline = useOnlineStatus();
   const { pendingCount, manualSync } = useSyncStatus();
   const [syncing, setSyncing] = useState(false);
-  const isDark = variant === 'dark';
 
   const handleSync = async () => {
     setSyncing(true);
@@ -22,7 +21,7 @@ export function SyncStatusPill({ variant = 'light' }: { variant?: 'light' | 'dar
 
   if (isOnline && pendingCount === 0) {
     return (
-      <div className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${isDark ? 'bg-emerald-400/10 text-emerald-300' : 'bg-green-100 text-green-800'}`}>
+      <div className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium bg-green-100 text-green-800">
         <Wifi size={12} />
         Synced
       </div>
@@ -30,7 +29,7 @@ export function SyncStatusPill({ variant = 'light' }: { variant?: 'light' | 'dar
   }
 
   return (
-    <div className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${isDark ? 'bg-amber-400/10 text-amber-300' : 'bg-amber-100 text-amber-800'}`}>
+    <div className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium bg-amber-100 text-amber-800">
       {isOnline ? <Wifi size={12} /> : <WifiOff size={12} />}
       <span>
         {isOnline ? '' : 'Offline - '}
@@ -40,7 +39,7 @@ export function SyncStatusPill({ variant = 'light' }: { variant?: 'light' | 'dar
         <button
           onClick={handleSync}
           disabled={syncing}
-          className={`ml-1 rounded p-0.5 ${isDark ? 'hover:bg-amber-400/20' : 'hover:bg-amber-200'}`}
+          className="ml-1 rounded p-0.5 hover:bg-amber-200"
         >
           <RefreshCw size={12} className={syncing ? 'animate-spin' : ''} />
         </button>

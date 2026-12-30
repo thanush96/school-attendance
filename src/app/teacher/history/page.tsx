@@ -132,51 +132,51 @@ export default function HistoryPage() {
   return (
     <div>
       {/* Compact Header */}
-      <header className="flex items-center justify-between border-b border-slate-700/70 bg-[#111A2A] px-4 py-2.5">
-        <h1 className="text-sm font-bold text-slate-50">Attendance History</h1>
-        <SyncStatusPill variant="dark" />
+      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
+        <h1 className="text-sm font-bold text-slate-900">Attendance History</h1>
+        <SyncStatusPill />
       </header>
 
-      <main className="teacher-theme-page mx-auto max-w-lg px-4 py-3 text-white">
+      <main className="mx-auto max-w-lg px-4 py-3 text-slate-900">
         {/* KPI Bar */}
-        <div className="mb-3 overflow-hidden rounded-xl border border-slate-700/80 bg-[#151F30]">
-          <div className="border-b border-slate-700/80 bg-[#111A2A] px-3 py-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Today</p>
+        <div className="mb-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Today</p>
           </div>
-          <div className="grid grid-cols-4 divide-x divide-slate-700/80">
+          <div className="grid grid-cols-4 divide-x divide-slate-200">
             <div className="px-2 py-2 text-center">
-              <p className="text-base font-black tabular-nums text-slate-100">{todayItems.length}</p>
-              <p className="text-[9px] leading-tight text-slate-400">Periods</p>
+              <p className="text-base font-black tabular-nums text-slate-800">{todayItems.length}</p>
+              <p className="text-[9px] leading-tight text-slate-500">Periods</p>
             </div>
             <div className="px-2 py-2 text-center">
-              <p className="text-base font-black tabular-nums text-slate-100">{todayMins}</p>
-              <p className="text-[9px] leading-tight text-slate-400">Completed min</p>
+              <p className="text-base font-black tabular-nums text-slate-800">{todayMins}</p>
+              <p className="text-[9px] leading-tight text-slate-500">Completed min</p>
             </div>
             <div className="px-2 py-2 text-center">
-              <p className="text-base font-black tabular-nums text-emerald-300">{syncedCount}</p>
-              <p className="text-[9px] leading-tight text-slate-400">Synced</p>
+              <p className="text-base font-black tabular-nums text-emerald-600">{syncedCount}</p>
+              <p className="text-[9px] leading-tight text-slate-500">Synced</p>
             </div>
             <div className="px-2 py-2 text-center">
-              <p className="text-base font-black tabular-nums text-amber-300">{pendingCount}</p>
-              <p className="text-[9px] leading-tight text-slate-400">Pending</p>
+              <p className="text-base font-black tabular-nums text-amber-600">{pendingCount}</p>
+              <p className="text-[9px] leading-tight text-slate-500">Pending</p>
             </div>
           </div>
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center py-16">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#54A6FF] border-t-transparent" />
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
           </div>
         ) : items.length === 0 ? (
           <div className="text-center py-16">
-            <Clock size={28} className="mx-auto mb-2 text-slate-500" />
-            <p className="text-xs text-slate-400">No attendance records yet</p>
+            <Clock size={28} className="mx-auto mb-2 text-slate-400" />
+            <p className="text-xs text-slate-500">No attendance records yet</p>
           </div>
         ) : (
           <>
             {inPeriodItems.length > 0 && (
               <div className="mb-4">
-                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Active (In Period)</p>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-600">Active (In Period)</p>
                 <div className="space-y-1.5">
                   {inPeriodItems.map(item => <HistoryRow key={item.id} item={item} />)}
                 </div>
@@ -184,7 +184,7 @@ export default function HistoryPage() {
             )}
             {overdueItems.length > 0 && (
               <div className="mb-4">
-                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-amber-300">Overdue / Missing Checkout</p>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-amber-600">Overdue / Missing Checkout</p>
                 <div className="space-y-1.5">
                   {overdueItems.map(item => <HistoryRow key={item.id} item={item} />)}
                 </div>
@@ -192,7 +192,7 @@ export default function HistoryPage() {
             )}
             {todayCompletedItems.length > 0 && (
               <div className="mb-4">
-                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Today</p>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Today</p>
                 <div className="space-y-1.5">
                   {todayCompletedItems.map(item => <HistoryRow key={item.id} item={item} />)}
                 </div>
@@ -200,7 +200,7 @@ export default function HistoryPage() {
             )}
             {olderCompletedItems.length > 0 && (
               <div>
-                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Earlier</p>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Earlier</p>
                 <div className="space-y-1.5">
                   {olderCompletedItems.map(item => <HistoryRow key={item.id} item={item} />)}
                 </div>
@@ -208,7 +208,7 @@ export default function HistoryPage() {
             )}
             {hasMore && (
               <button onClick={handleLoadMore} disabled={loadingMore}
-                className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl border border-slate-700/80 bg-[#151F30] py-2.5 text-xs font-medium text-slate-300 active:bg-slate-800 disabled:opacity-50">
+                className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-medium text-slate-600 active:bg-slate-50 disabled:opacity-50">
                 <ChevronDown size={14} />
                 {loadingMore ? 'Loading...' : 'Load More'}
               </button>
@@ -227,25 +227,25 @@ function HistoryRow({ item }: { item: HistoryItem }) {
   const displayedDuration = isActive ? null : item.duration_mins;
 
   return (
-    <div className={`flex overflow-hidden rounded-lg border bg-[#151F30] ${
-      isOverdue ? 'border-amber-400/50' : !item.synced ? 'border-amber-400/40' : isActive ? 'border-emerald-400/40' : 'border-slate-700/80'
+    <div className={`flex overflow-hidden rounded-lg border bg-white ${
+      isOverdue ? 'border-amber-300' : !item.synced ? 'border-amber-200' : isActive ? 'border-emerald-300' : 'border-slate-200'
     }`}>
       {/* Left accent */}
       <div className={`w-1 shrink-0 ${
-        isOverdue ? 'bg-amber-400' : isActive ? 'bg-emerald-400' : !item.synced ? 'bg-amber-400' : isAutoClose ? 'bg-red-400' : 'bg-emerald-400'
+        isOverdue ? 'bg-amber-500' : isActive ? 'bg-emerald-500' : !item.synced ? 'bg-amber-400' : isAutoClose ? 'bg-red-400' : 'bg-emerald-400'
       }`} />
 
       <div className="min-w-0 flex-1 px-3 py-2">
         {/* Primary row */}
         <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-sm font-semibold text-slate-100">{item.display_name || item.room_code}</p>
+          <p className="truncate text-sm font-semibold text-slate-800">{item.display_name || item.room_code}</p>
           <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-500">
               {formatTime(item.check_in_at)}
               {item.check_out_at && ` – ${formatTime(item.check_out_at)}`}
             </span>
             {displayedDuration != null && (
-              <span className="text-xs font-bold tabular-nums text-slate-100">{displayedDuration}m</span>
+              <span className="text-xs font-bold tabular-nums text-slate-800">{displayedDuration}m</span>
             )}
           </div>
         </div>
@@ -253,30 +253,30 @@ function HistoryRow({ item }: { item: HistoryItem }) {
         {/* Secondary row */}
         <div className="mt-1 flex items-center justify-between">
           <div className="flex flex-wrap items-center gap-1">
-            <span className="rounded bg-blue-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-300">{item.subject}</span>
+            <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">{item.subject}</span>
             <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-              item.period_type === 'relief' ? 'bg-amber-400/10 text-amber-300' :
-              item.period_type === 'double_period' ? 'bg-purple-400/10 text-purple-300' :
-              'bg-slate-700 text-slate-300'
+              item.period_type === 'relief' ? 'bg-amber-100 text-amber-700' :
+              item.period_type === 'double_period' ? 'bg-purple-100 text-purple-700' :
+              'bg-slate-100 text-slate-600'
             }`}>
               {item.period_type === 'double_period' ? 'Double' : item.period_type === 'relief' ? 'Relief' : 'Regular'}
             </span>
-            {isActive && !isOverdue && <span className="rounded bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">Active (In Period)</span>}
-            {isOverdue && <span className="rounded bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">Overdue / Missing Checkout</span>}
-            {isAutoClose && <span className="flex items-center gap-0.5 rounded bg-red-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-red-300"><AlertTriangle size={9} />Auto</span>}
+            {isActive && !isOverdue && <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">Active (In Period)</span>}
+            {isOverdue && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">Overdue / Missing Checkout</span>}
+            {isAutoClose && <span className="flex items-center gap-0.5 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700"><AlertTriangle size={9} />Auto</span>}
           </div>
           <div className="shrink-0 ml-1">
             {item.synced ? (
-              <Check size={14} className="text-emerald-300" />
+              <Check size={14} className="text-emerald-500" />
             ) : (
-              <Upload size={14} className="text-amber-300" />
+              <Upload size={14} className="text-amber-500" />
             )}
           </div>
         </div>
 
         {/* Lesson note */}
         {item.lesson_note && (
-          <p className="mt-0.5 truncate text-[10px] italic text-slate-400">&ldquo;{item.lesson_note}&rdquo;</p>
+          <p className="mt-0.5 truncate text-[10px] italic text-slate-500">&ldquo;{item.lesson_note}&rdquo;</p>
         )}
       </div>
     </div>

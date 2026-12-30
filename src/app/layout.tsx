@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { TeacherThemeProvider } from "@/components/TeacherThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -30,10 +29,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#090d16" },
-    { media: "(prefers-color-scheme: dark)", color: "#090d16" },
-  ],
+  themeColor: "#F8FAFC",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -47,11 +43,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className="bg-[var(--app-bg)] text-[var(--app-fg)] antialiased">
-        <div className="app-shell bg-[var(--app-bg)] text-[var(--app-fg)]">
-          <TeacherThemeProvider>
-            {children}
-          </TeacherThemeProvider>
+      <body className="bg-slate-50 text-slate-900 antialiased">
+        <div className="app-shell">
+          {children}
           <script
             dangerouslySetInnerHTML={{
               __html: `

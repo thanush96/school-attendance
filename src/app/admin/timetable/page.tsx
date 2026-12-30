@@ -423,11 +423,11 @@ export default function TimetablePage() {
             <select
               value={selectedClassroom}
               onChange={(e) => setSelectedClassroom(e.target.value)}
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm min-w-[220px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="bg-white text-slate-900 border border-slate-300 rounded-lg px-3 py-2 text-sm min-w-[220px] focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="">-- Choose a classroom --</option>
+              <option value="" className="text-slate-900">-- Choose a classroom --</option>
               {classrooms.map((c) => (
-                <option key={c.id} value={c.room_code}>
+                <option key={c.id} value={c.room_code} className="text-slate-900">
                   {c.display_name} ({c.room_code})
                 </option>
               ))}
@@ -440,11 +440,11 @@ export default function TimetablePage() {
             <select
               value={selectedTeacher}
               onChange={(e) => setSelectedTeacher(e.target.value)}
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm min-w-[220px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="bg-white text-slate-900 border border-slate-300 rounded-lg px-3 py-2 text-sm min-w-[220px] focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="">-- Choose a teacher --</option>
+              <option value="" className="text-slate-900">-- Choose a teacher --</option>
               {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
+                <option key={t.id} value={t.id} className="text-slate-900">
                   {t.full_name} ({t.staff_id})
                 </option>
               ))}
@@ -457,10 +457,10 @@ export default function TimetablePage() {
             <select
               value={selectedDay}
               onChange={(e) => setSelectedDay(Number(e.target.value))}
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm min-w-[180px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="bg-white text-slate-900 border border-slate-300 rounded-lg px-3 py-2 text-sm min-w-[180px] focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               {DAYS.map((d, i) => (
-                <option key={i + 1} value={i + 1}>
+                <option key={i + 1} value={i + 1} className="text-slate-900">
                   {d}
                 </option>
               ))}
@@ -590,9 +590,9 @@ export default function TimetablePage() {
                     teacher_id: viewMode === 'teacher' ? modalData.teacher_id : '',
                     subject: '',
                   })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  <option value="">-- Select classroom --</option>
+                  <option value="" className="text-slate-900">-- Select classroom --</option>
                   {classrooms.map((c) => (
                     <option key={c.id} value={c.room_code}>
                       {c.display_name} ({c.room_code})
@@ -617,10 +617,10 @@ export default function TimetablePage() {
                   <select
                     value={modalData.teacher_id}
                     onChange={(e) => setModalData({ ...modalData, teacher_id: e.target.value, subject: '' })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     disabled={!modalData.room_code}
                   >
-                    <option value="">{modalData.room_code ? '-- Select teacher --' : '-- Select classroom first --'}</option>
+                    <option value="" className="text-slate-900">{modalData.room_code ? '-- Select teacher --' : '-- Select classroom first --'}</option>
                     {filteredTeachers.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.full_name} ({t.staff_id}) — {t.subjects.length} subject(s)

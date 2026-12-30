@@ -17,16 +17,16 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
   const teacherPage = pathname.startsWith('/teacher');
 
   return (
-    <div className={`teacher-theme-shell min-h-screen bg-[#0B1220] ${teacherPage ? 'pb-20' : ''}`}>
+    <div className={`min-h-screen bg-slate-50 ${teacherPage ? 'pb-20' : ''}`}>
       {children}
       {teacherPage && (
-        <nav className="teacher-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-slate-700/70 bg-[#101827]/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-xl">
+        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-xl">
           <div className="mx-auto flex max-w-lg">
             {[...tabs, { href: '/teacher/profile', label: 'Profile', icon: UserRound }].map(({ href, label, icon: Icon, exact }) => {
               const active = label === 'Scan' ? false : exact ? pathname === href : pathname.startsWith(href);
               return (
                 <Link
-                  key={href}
+                  key={label}
                   href={href}
                   onClick={label === 'Scan' ? (event) => {
                     event.preventDefault();
@@ -38,7 +38,7 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
                     }
                   } : undefined}
                   className={`flex flex-1 flex-col items-center py-2 text-[10px] font-medium transition-colors ${
-                    active ? 'text-[#59A4FF]' : 'text-slate-400'
+                    active ? 'text-blue-600' : 'text-slate-400'
                   }`}
                 >
                   <Icon size={20} strokeWidth={active ? 2.4 : 1.6} />

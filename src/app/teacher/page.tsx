@@ -22,7 +22,6 @@ import { reconcileTeacherActiveSessions, startAutoSync } from '@/lib/sync-engine
 import { useOnlineStatus } from '@/lib/hooks/use-online-status';
 import { formatTime, getSchoolDateKey } from '@/lib/utils';
 import { activeSessionDurationMins, isTimeWithinRange, timeToMinutes } from '@/lib/session-duration';
-import { TeacherThemeToggle } from '@/components/TeacherThemeProvider';
 
 interface ScannedRoomDecision {
   roomCode: string;
@@ -241,8 +240,8 @@ export default function TeacherHomePage() {
 
   if (loading) {
     return (
-      <div className="teacher-theme-page flex min-h-screen items-center justify-center bg-[#0B1220]">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#54A6FF] border-t-transparent" />
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
       </div>
     );
   }
@@ -283,23 +282,22 @@ export default function TeacherHomePage() {
       : 'Your schedule is up to date';
 
   return (
-    <div className="teacher-theme-page min-h-screen bg-[#0B1220] text-white">
-      <header className="border-b border-slate-700/70 bg-[#111A2A]">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto max-w-lg space-y-3 px-5 pb-3 pt-4">
           <div className="flex items-center gap-3">
             <Image src="/school-logo.png" alt="School" width={48} height={48} className="h-12 w-12 shrink-0 rounded-full object-contain" />
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-[15px] font-semibold leading-5 text-slate-50">
+              <h1 className="truncate text-[15px] font-semibold leading-5 text-slate-900">
                 {[profile?.title, profile?.full_name].filter(Boolean).join(' ') || 'Teacher'}
               </h1>
-              <p className="mt-0.5 text-sm text-slate-400">{greeting}</p>
+              <p className="mt-0.5 text-sm text-slate-500">{greeting}</p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <TeacherThemeToggle />
               <span
                 title={isOnline ? (pendingCount ? `${pendingCount} pending sync` : 'Online') : 'Offline'}
                 aria-label={isOnline ? 'Online' : 'Offline'}
-                className={`rounded-lg p-2 ${isOnline ? 'text-emerald-400' : 'text-slate-500'}`}
+                className={`rounded-lg p-2 ${isOnline ? 'text-emerald-600' : 'text-slate-400'}`}
               >
                 {isOnline ? <Wifi size={19} /> : <WifiOff size={19} />}
               </span>
@@ -308,7 +306,7 @@ export default function TeacherHomePage() {
                 disabled={isLoggingOut}
                 title={isLoggingOut ? 'Signing out' : 'Sign out'}
                 aria-label={isLoggingOut ? 'Signing out' : 'Sign out'}
-                className="rounded-lg p-2 text-rose-400 transition-colors hover:bg-rose-400/10 disabled:opacity-50"
+                className="rounded-lg p-2 text-rose-500 transition-colors hover:bg-rose-50 disabled:opacity-50"
               >
                 <LogOut size={19} />
               </button>
@@ -317,7 +315,7 @@ export default function TeacherHomePage() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {(profile?.subjects || []).map(subject => (
-                <span key={subject} className="rounded-full border border-blue-400/15 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-300">
+                <span key={subject} className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
                   {subject}
                 </span>
               ))}
@@ -337,10 +335,10 @@ export default function TeacherHomePage() {
         }}
         aria-labelledby="logout-dialog-title"
         aria-describedby="logout-dialog-description"
-        className="logout-dialog m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-700 bg-[#111A2A] text-white shadow-2xl backdrop:bg-black/70"
+        className="logout-dialog m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl backdrop:bg-black/70"
       >
-        <h2 id="logout-dialog-title" className="text-lg font-semibold text-slate-50">Log out?</h2>
-        <p id="logout-dialog-description" className="mt-2 text-sm text-slate-300">
+        <h2 id="logout-dialog-title" className="text-lg font-semibold text-slate-900">Log out?</h2>
+        <p id="logout-dialog-description" className="mt-2 text-sm text-slate-600">
           Are you sure you want to log out?
         </p>
         <div className="mt-6 flex justify-end gap-3">
@@ -348,7 +346,7 @@ export default function TeacherHomePage() {
             type="button"
             autoFocus
             onClick={() => logoutDialogRef.current?.close()}
-            className="rounded-xl border border-slate-600 px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-700/50"
+            className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
           >
             Cancel
           </button>
@@ -372,20 +370,20 @@ export default function TeacherHomePage() {
             type="button"
             onClick={() => activeSession ? checkOutSession(activeSession) : scanTriggerRef.current?.()}
             aria-label={isActive ? `Check out of ${activeSession?.display_name || 'current class'}` : 'Scan QR Code'}
-            className="relative aspect-square w-[min(76vw,19rem)] rounded-full outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+            className="relative aspect-square w-[min(76vw,19rem)] rounded-full outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             <svg viewBox="0 0 220 220" className="h-full w-full -rotate-90 overflow-visible" aria-hidden="true">
               <defs>
                 <linearGradient id="session-ring-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#2563EB" />
-                  <stop offset="100%" stopColor="#22D3EE" />
+                  <stop offset="100%" stopColor="#06B6D4" />
                 </linearGradient>
                 <filter id="session-ring-glow" x="-60%" y="-60%" width="220%" height="220%">
                   <feGaussianBlur stdDeviation="3" result="blur" />
                   <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
                 </filter>
               </defs>
-              <circle cx="110" cy="110" r="96" fill="none" stroke="#283449" strokeWidth="12" />
+              <circle cx="110" cy="110" r="96" fill="none" stroke="#E2E8F0" strokeWidth="12" />
               {Array.from({ length: 60 }, (_, index) => {
                 const angle = (index * 6 * Math.PI) / 180;
                 const major = index % 5 === 0;
@@ -398,7 +396,7 @@ export default function TeacherHomePage() {
                     y1={110 + Math.sin(angle) * start}
                     x2={110 + Math.cos(angle) * end}
                     y2={110 + Math.sin(angle) * end}
-                    stroke={major ? '#7C8BA3' : '#46546A'}
+                    stroke={major ? '#94A3B8' : '#CBD5E1'}
                     strokeWidth={major ? 1.8 : 1}
                     strokeLinecap="round"
                   />
@@ -416,22 +414,22 @@ export default function TeacherHomePage() {
               {isActive && activeSession ? (
                 <>
                   <span className="mb-1.5 flex h-2.5 w-2.5">
-                    <span className={`absolute h-2.5 w-2.5 animate-ping rounded-full opacity-60 ${isOvertime ? 'bg-amber-400' : 'bg-emerald-400'}`} />
-                    <span className={`relative h-2.5 w-2.5 rounded-full ${isOvertime ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+                    <span className={`absolute h-2.5 w-2.5 animate-ping rounded-full opacity-60 ${isOvertime ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                    <span className={`relative h-2.5 w-2.5 rounded-full ${isOvertime ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                   </span>
-                  <p className={`text-4xl font-semibold tabular-nums tracking-tight ${isOvertime ? 'text-amber-300' : 'text-white'}`}>
+                  <p className={`text-4xl font-semibold tabular-nums tracking-tight ${isOvertime ? 'text-amber-600' : 'text-slate-900'}`}>
                     {hasDuration
                       ? (isOvertime ? `+${timerText(elapsedSec - durationSec)}` : timerText(remainingSec))
                       : timerText(elapsedSec)}
                   </p>
-                  <p className={`mt-1 text-xs ${isOvertime ? 'font-semibold text-amber-300' : 'text-slate-400'}`}>
+                  <p className={`mt-1 text-xs ${isOvertime ? 'font-semibold text-amber-600' : 'text-slate-500'}`}>
                     {hasDuration ? (isOvertime ? 'Needs checkout · overtime' : 'Active · in period') : 'Active · elapsed · no scheduled duration'}
                   </p>
-                  <p className="mt-2 max-w-full truncate text-sm font-semibold text-slate-100">{activeSession.display_name}</p>
+                  <p className="mt-2 max-w-full truncate text-sm font-semibold text-slate-800">{activeSession.display_name}</p>
                   <div className="mt-1 flex items-center gap-1.5">
-                    <span className="max-w-28 truncate rounded-full bg-blue-400/10 px-2 py-0.5 text-[10px] font-medium text-blue-300">{activeSession.subject}</span>
-                    {activeSession.is_double && <span className="rounded-full bg-slate-700 px-2 py-0.5 text-[10px] text-slate-300">Double</span>}
-                    {activeSession.period_type === 'relief' && <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-300">Relief</span>}
+                    <span className="max-w-28 truncate rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700">{activeSession.subject}</span>
+                    {activeSession.is_double && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] text-slate-600">Double</span>}
+                    {activeSession.period_type === 'relief' && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] text-amber-700">Relief</span>}
                   </div>
                   <span className="mt-2 rounded-full bg-rose-500 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
                     Check Out
@@ -439,8 +437,8 @@ export default function TeacherHomePage() {
                 </>
               ) : (
                 <>
-                  <QrCode size={34} className="mb-3 text-blue-400" />
-                  <p className="text-[17px] font-semibold tracking-tight text-slate-50">Scan QR Code</p>
+                  <QrCode size={34} className="mb-3 text-blue-500" />
+                  <p className="text-[17px] font-semibold tracking-tight text-slate-800">Scan QR Code</p>
                   <p className="mt-2 text-xs tabular-nums text-slate-400">0% · Not Started</p>
                 </>
               )}
@@ -449,13 +447,13 @@ export default function TeacherHomePage() {
           {isActive && activeSession && (
             <button
               onClick={() => scanTriggerRef.current?.()}
-              className="mt-2 rounded-full border border-slate-600 px-4 py-2 text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-800"
+              className="mt-2 rounded-full border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100"
             >
               Switch / Scan QR
             </button>
           )}
           {isActive && activeSession && (
-            <p className="mt-1 text-[10px] tabular-nums text-slate-500">Since {formatTime(activeSession.check_in_at)} · {elapsedMins} min elapsed</p>
+            <p className="mt-1 text-[10px] tabular-nums text-slate-400">Since {formatTime(activeSession.check_in_at)} · {elapsedMins} min elapsed</p>
           )}
           <div className="mt-4 w-full">
             <QRScanner onScan={handleScan} triggerRef={scanTriggerRef} hideTrigger />
@@ -468,30 +466,30 @@ export default function TeacherHomePage() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="scan-decision-title"
-              className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#111A2A] p-5 text-white shadow-2xl"
+              className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl"
             >
-              <h2 id="scan-decision-title" className="text-lg font-semibold text-slate-50">
+              <h2 id="scan-decision-title" className="text-lg font-semibold text-slate-900">
                 {scanDecision.roomCode === scanDecision.currentSession.room_code
                   ? 'You are already in this class'
                   : 'Switch to the scanned class?'}
               </h2>
-              <div className="mt-4 space-y-3 rounded-xl bg-[#151F30] p-3 text-sm">
+              <div className="mt-4 space-y-3 rounded-xl bg-slate-50 p-3 text-sm">
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Current class</p>
-                  <p className="mt-1 font-semibold text-slate-100">{scanDecision.currentSession.display_name} · {scanDecision.currentSession.subject}</p>
-                  <p className="mt-1 text-xs text-slate-400">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Current class</p>
+                  <p className="mt-1 font-semibold text-slate-800">{scanDecision.currentSession.display_name} · {scanDecision.currentSession.subject}</p>
+                  <p className="mt-1 text-xs text-slate-500">
                     Elapsed {scanDecision.elapsedMins} min
                     {scanDecision.remainingMins === null ? '' : ` · ${scanDecision.remainingMins} min remaining`}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Scanned class</p>
-                  <p className="mt-1 font-semibold text-slate-100">{scanDecision.roomName}</p>
-                  <p className="text-xs text-slate-400">Room {scanDecision.roomCode}</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Scanned class</p>
+                  <p className="mt-1 font-semibold text-slate-800">{scanDecision.roomName}</p>
+                  <p className="text-xs text-slate-500">Room {scanDecision.roomCode}</p>
                   {scanDecision.targetSlot ? (
-                    <p className="mt-1 text-xs text-emerald-300">Scheduled now: {scanDecision.targetSlot.subject}</p>
+                    <p className="mt-1 text-xs text-emerald-600">Scheduled now: {scanDecision.targetSlot.subject}</p>
                   ) : scanDecision.roomCode !== scanDecision.currentSession.room_code ? (
-                    <p className="mt-1 text-xs text-amber-300">
+                    <p className="mt-1 text-xs text-amber-600">
                       No matching schedule is cached. The switch can be recorded as Room Change / Correction.
                     </p>
                   ) : null}
@@ -499,12 +497,12 @@ export default function TeacherHomePage() {
               </div>
 
               {scanDecision.roomCode !== scanDecision.currentSession.room_code && scanDecision.targetOccupiedByOtherTeacher && (
-                <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200" role="alert">
+                <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800" role="alert">
                   <div className="flex items-start gap-2">
                     <AlertTriangle size={18} className="mt-0.5 shrink-0" />
                     <p>This room already has an active session from another teacher. Confirm below before overriding.</p>
                   </div>
-                  <label className="mt-3 flex items-start gap-2 text-xs text-amber-100">
+                  <label className="mt-3 flex items-start gap-2 text-xs text-amber-700">
                     <input
                       type="checkbox"
                       checked={targetConflictAcknowledged}
@@ -517,7 +515,7 @@ export default function TeacherHomePage() {
               )}
               {scanDecision.roomCode !== scanDecision.currentSession.room_code &&
                 !scanDecision.occupancyAvailable &&
-                <p className="mt-3 text-xs text-slate-400">
+                <p className="mt-3 text-xs text-slate-500">
                   Room occupancy could not be checked. You can still switch; review the schedule and reason before saving.
                 </p>
               }
@@ -544,14 +542,14 @@ export default function TeacherHomePage() {
                 <button
                   type="button"
                   onClick={closeScanDecision}
-                  className="w-full rounded-xl border border-slate-600 px-4 py-3 text-sm font-semibold text-slate-200"
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700"
                 >
                   Keep Current Class
                 </button>
                 <button
                   type="button"
                   onClick={cancelScannedRoom}
-                  className="w-full rounded-xl px-4 py-2 text-sm text-slate-400"
+                  className="w-full rounded-xl px-4 py-2 text-sm text-slate-500"
                 >
                   Cancel
                 </button>
@@ -560,16 +558,16 @@ export default function TeacherHomePage() {
           </div>
         )}
 
-        <section className="flex items-center gap-3 rounded-2xl border border-amber-300/25 bg-amber-400/[0.08] px-4 py-3" aria-live="polite">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-300/10 text-amber-300">
+        <section className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3" aria-live="polite">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
             <CalendarDays size={20} />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-slate-100">{statusHeading}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-400">{statusDetail}</p>
+            <p className="truncate text-sm font-semibold text-slate-800">{statusHeading}</p>
+            <p className="mt-0.5 truncate text-xs text-slate-500">{statusDetail}</p>
           </div>
           {displaySlot && (
-            <button onClick={() => router.push('/teacher/timetable')} aria-label="Open timetable" className="shrink-0 text-slate-500">
+            <button onClick={() => router.push('/teacher/timetable')} aria-label="Open timetable" className="shrink-0 text-slate-400">
               <ChevronRight size={19} />
             </button>
           )}
@@ -577,8 +575,8 @@ export default function TeacherHomePage() {
 
         <section className="grid grid-cols-3 gap-2.5" aria-label="Today's attendance summary">
           <StatCard label="Periods" value={todayCount} icon={<CalendarDays size={14} />} />
-          <StatCard label="Active" value={activeSessions.length} dot="bg-emerald-400" />
-          <StatCard label="Pending" value={pendingCount} dot="bg-amber-400" />
+          <StatCard label="Active" value={activeSessions.length} dot="bg-emerald-500" />
+          <StatCard label="Pending" value={pendingCount} dot="bg-amber-500" />
         </section>
 
         <section className="grid grid-cols-2 gap-3">
@@ -597,15 +595,15 @@ export default function TeacherHomePage() {
           />
         </section>
 
-        <section className="rounded-2xl border border-slate-700/80 bg-[#151F30] p-4">
+        <section className="rounded-2xl border border-slate-200 bg-white p-4">
           <button
             onClick={() => router.push('/teacher/timetable')}
             className="flex w-full items-center gap-3 text-left"
           >
-            <CalendarDays size={19} className="shrink-0 text-blue-400" />
+            <CalendarDays size={19} className="shrink-0 text-blue-500" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-slate-100">Next Scheduled Class</span>
-              <span className="mt-1 block truncate text-xs text-slate-400">
+              <span className="block text-sm font-semibold text-slate-800">Next Scheduled Class</span>
+              <span className="mt-1 block truncate text-xs text-slate-500">
                 {displaySlot
                   ? `${displaySlot.subject} · ${displaySlot.classroom_display_name || displaySlot.room_code} · ${fmtTime12(displaySlot.start_time)}`
                   : new Date().getDay() === 0 || new Date().getDay() === 6
@@ -613,7 +611,7 @@ export default function TeacherHomePage() {
                     : 'No upcoming class today'}
               </span>
             </span>
-            <ChevronRight size={18} className="shrink-0 text-slate-500" />
+            <ChevronRight size={18} className="shrink-0 text-slate-400" />
           </button>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <QuickAction icon={<UsersRound size={15} />} label="Substitute" onClick={() => router.push('/teacher/substitute')} />
@@ -627,9 +625,9 @@ export default function TeacherHomePage() {
 
 function StatCard({ label, value, icon, dot }: { label: string; value: number; icon?: React.ReactNode; dot?: string }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-slate-700/80 bg-[#151F30] px-3 py-3">
-      <p className="text-2xl font-semibold leading-7 tabular-nums text-white">{value}</p>
-      <p className="mt-1.5 flex items-center gap-1.5 truncate text-xs text-slate-400">
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white px-3 py-3">
+      <p className="text-2xl font-semibold leading-7 tabular-nums text-slate-900">{value}</p>
+      <p className="mt-1.5 flex items-center gap-1.5 truncate text-xs text-slate-500">
         {dot ? <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} /> : icon}
         {label}
       </p>
@@ -647,12 +645,12 @@ function ActionCard({ icon, title, subtitle, onClick, badge }: {
   return (
     <button
       onClick={onClick}
-      className="relative flex min-w-0 items-center gap-3 rounded-2xl border border-slate-700/80 bg-[#151F30] p-3.5 text-left transition-colors hover:bg-[#1A2639]"
+      className="relative flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:bg-slate-50"
     >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400">{icon}</span>
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-500">{icon}</span>
       <span className="min-w-0">
-        <span className="block truncate text-sm font-semibold text-slate-100">{title}</span>
-        <span className="mt-0.5 block truncate text-xs text-slate-400">{subtitle}</span>
+        <span className="block truncate text-sm font-semibold text-slate-800">{title}</span>
+        <span className="mt-0.5 block truncate text-xs text-slate-500">{subtitle}</span>
       </span>
       {badge !== undefined && (
         <span className="absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-500 px-1 text-[10px] font-bold text-white">
@@ -668,9 +666,9 @@ function QuickAction({ icon, label, onClick }: { icon: React.ReactNode; label: s
     <button
       type="button"
       onClick={onClick}
-      className="flex min-w-0 items-center justify-center gap-1.5 rounded-xl border border-slate-600/80 bg-slate-800/80 px-2 py-2.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-700/80"
+      className="flex min-w-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100"
     >
-      <span className="shrink-0 text-blue-300">{icon}</span>
+      <span className="shrink-0 text-blue-500">{icon}</span>
       <span className="truncate">{label}</span>
     </button>
   );

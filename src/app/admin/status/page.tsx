@@ -192,47 +192,40 @@ export default function LiveStatusPage() {
   return (
     <main className="p-4 lg:p-8">
       {/* School Header */}
-      <div className="bg-gradient-to-r from-slate-800 to-slate-900 rounded-2xl p-5 lg:p-6 mb-6 text-white">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3 mb-1">
-              <img src="/school-logo.png" alt="School Logo" className="w-10 h-10 lg:w-12 lg:h-12 rounded-lg object-contain bg-white p-0.5" />
-              <h1 className="text-lg lg:text-xl font-bold">BT/KK/Palchenai Tamil Maha Vidyalayam</h1>
+      <div className="bg-gradient-to-r from-slate-800 to-slate-900 rounded-2xl p-5 lg:p-6 mb-6 text-white overflow-hidden">
+        {/* Top row: school name + time & refresh */}
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <img src="/school-logo.png" alt="School Logo" className="w-10 h-10 lg:w-12 lg:h-12 rounded-lg object-contain bg-white p-0.5 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-lg lg:text-xl font-bold truncate">BT/KK/Palchenai Tamil Maha Vidyalayam</h1>
+              <p className="text-slate-400 text-sm truncate">{dateStr}</p>
             </div>
-            <p className="text-slate-400 text-sm">{dateStr}</p>
           </div>
-          <div className="flex items-center gap-6">
-            {/* Stats */}
-            <div className="flex items-center gap-5">
-              <div className="text-center">
-                <div className={`text-3xl font-black ${activeCount > 0 ? 'text-green-400' : 'text-slate-500'}`}>{activeCount}</div>
-                <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Active (In Period)</div>
-              </div>
-              <div className="w-px h-10 bg-slate-700" />
-              <div className="text-center">
-                <div className={`text-3xl font-black ${overdueCount > 0 ? 'text-amber-300' : 'text-slate-500'}`}>{overdueCount}</div>
-                <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Needs Checkout</div>
-              </div>
-              <div className="w-px h-10 bg-slate-700" />
-              <div className="text-center">
-                <div className={`text-3xl font-black ${emptyCount > 0 ? 'text-red-400' : 'text-green-400'}`}>{emptyCount}</div>
-                <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Empty</div>
-              </div>
-              <div className="w-px h-10 bg-slate-700" />
-              <div className="text-center">
-                <div className="text-3xl font-black text-white">{classrooms.length}</div>
-                <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Total</div>
-              </div>
-            </div>
-            {/* Actions */}
-            <div className="flex items-center gap-2">
-              <div className="text-right">
-                <p className="text-xs text-slate-400">{timeStr}</p>
-              </div>
-              <button onClick={fetchData} className="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors">
-                <RefreshCw size={16} />
-              </button>
-            </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <p className="text-xs text-slate-400 whitespace-nowrap">{timeStr}</p>
+            <button onClick={fetchData} className="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors shrink-0">
+              <RefreshCw size={16} />
+            </button>
+          </div>
+        </div>
+        {/* KPI counters row */}
+        <div className="grid grid-cols-4 gap-2 lg:gap-5">
+          <div className="text-center">
+            <div className={`text-2xl lg:text-3xl font-black ${activeCount > 0 ? 'text-green-400' : 'text-slate-500'}`}>{activeCount}</div>
+            <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5 leading-tight">Active</div>
+          </div>
+          <div className="text-center">
+            <div className={`text-2xl lg:text-3xl font-black ${overdueCount > 0 ? 'text-amber-300' : 'text-slate-500'}`}>{overdueCount}</div>
+            <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5 leading-tight">Needs Checkout</div>
+          </div>
+          <div className="text-center">
+            <div className={`text-2xl lg:text-3xl font-black ${emptyCount > 0 ? 'text-red-400' : 'text-green-400'}`}>{emptyCount}</div>
+            <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5 leading-tight">Empty</div>
+          </div>
+          <div className="text-center">
+            <div className="text-2xl lg:text-3xl font-black text-white">{classrooms.length}</div>
+            <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5 leading-tight">Total</div>
           </div>
         </div>
       </div>

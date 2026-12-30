@@ -169,26 +169,26 @@ export default function TeacherTimetablePage() {
 
   return (
     <div>
-      <header className="border-b border-slate-700/70 bg-[#111A2A] px-4 py-3">
-        <h1 className="font-bold text-lg text-slate-50">My Timetable</h1>
+      <header className="border-b border-slate-200 bg-white px-4 py-3">
+        <h1 className="font-bold text-lg text-slate-900">My Timetable</h1>
       </header>
 
       <main
-        className="teacher-theme-page mx-auto max-w-lg space-y-4 p-4 text-white"
+        className="mx-auto max-w-lg space-y-4 p-4 text-slate-900"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
         {/* Up Next / Current Period highlight */}
         {highlightSlot && isToday && (
-          <div className={`rounded-2xl border p-4 ${currentSlot ? 'border-blue-400/30 bg-blue-500/15 text-white' : 'border-amber-300/25 bg-amber-400/[0.08] text-slate-100'}`}>
+          <div className={`rounded-2xl border p-4 ${currentSlot ? 'border-blue-300 bg-blue-50 text-slate-900' : 'border-amber-200 bg-amber-50 text-slate-900'}`}>
             <div className="flex items-center gap-1.5 mb-1.5">
-              <Clock size={14} className={currentSlot ? 'text-blue-300' : 'text-amber-300'} />
-              <span className={`text-xs font-semibold uppercase tracking-wider ${currentSlot ? 'text-blue-300' : 'text-amber-300'}`}>
+              <Clock size={14} className={currentSlot ? 'text-blue-600' : 'text-amber-600'} />
+              <span className={`text-xs font-semibold uppercase tracking-wider ${currentSlot ? 'text-blue-600' : 'text-amber-600'}`}>
                 {currentSlot ? 'Now Teaching' : 'Up Next'}
               </span>
             </div>
             <p className="text-lg font-bold">{highlightSlot.subject}</p>
-            <div className="flex items-center gap-3 mt-1.5 text-sm">
+            <div className="flex items-center gap-3 mt-1.5 text-sm text-slate-700">
               <span className="flex items-center gap-1">
                 <MapPin size={13} />
                 {highlightSlot.classroom_display_name || highlightSlot.room_code}
@@ -198,17 +198,17 @@ export default function TeacherTimetablePage() {
                 Period {highlightSlot.period_number}
               </span>
             </div>
-            <p className={`text-xs mt-1 ${currentSlot ? 'text-blue-300' : 'text-amber-300'}`}>
+            <p className={`text-xs mt-1 ${currentSlot ? 'text-blue-600' : 'text-amber-600'}`}>
               {formatTime(highlightSlot.start_time)} - {formatTime(highlightSlot.end_time)}
             </p>
             {!currentSlot && (
-              <p className="mt-2 text-xs text-amber-300 italic">Scan classroom QR to check in</p>
+              <p className="mt-2 text-xs text-amber-600 italic">Scan classroom QR to check in</p>
             )}
           </div>
         )}
 
         {/* Day Switcher */}
-        <div className="flex gap-1 rounded-xl border border-slate-700/80 bg-[#151F30] p-1">
+        <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1">
           {SHORT_DAYS.map((day, i) => {
             const dayNum = i + 1;
             const active = selectedDay === dayNum;
@@ -218,28 +218,28 @@ export default function TeacherTimetablePage() {
                 key={day}
                 onClick={() => setSelectedDay(dayNum)}
                 className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors relative ${
-                  active ? 'bg-blue-500 text-white' : 'text-slate-400 hover:bg-slate-700/60'
-                } ${dayNum === todayDay && !active ? 'text-blue-300 font-bold' : ''}`}
+                  active ? 'bg-blue-500 text-white' : 'text-slate-500 hover:bg-slate-100'
+                } ${dayNum === todayDay && !active ? 'text-blue-600 font-bold' : ''}`}
               >
                 {day}
-                {hasSlots && !active && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-blue-400 rounded-full" />}
+                {hasSlots && !active && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-blue-500 rounded-full" />}
               </button>
             );
           })}
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[10px] text-slate-400" aria-label="Timetable legend">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[10px] text-slate-500" aria-label="Timetable legend">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-[3px] rounded-full bg-emerald-400" />
+              <span className="h-3 w-[3px] rounded-full bg-emerald-500" />
               Approved
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-amber-300" />
+              <span className="h-2 w-2 rounded-full bg-amber-500" />
               Pending / Unassigned
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-slate-600" />
+              <span className="h-2 w-2 rounded-full bg-slate-300" />
               Free / Break
             </span>
           </div>
@@ -249,7 +249,7 @@ export default function TeacherTimetablePage() {
             disabled={loading || refreshing}
             aria-label="Refresh timetable"
             aria-busy={refreshing}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium text-slate-400 transition-colors hover:bg-slate-700/60 hover:text-slate-200 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
           >
             <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
             Refresh
@@ -259,12 +259,12 @@ export default function TeacherTimetablePage() {
         {/* Chronological schedule list */}
         <div className="space-y-1.5">
           {loading ? (
-            <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-700/70 bg-[#151F30] py-8 text-sm text-slate-400" role="status">
-              <Loader2 size={18} className="animate-spin text-blue-300" />
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-8 text-sm text-slate-500" role="status">
+              <Loader2 size={18} className="animate-spin text-blue-500" />
               Loading timetable...
             </div>
           ) : error ? (
-            <div className="rounded-xl border border-amber-300/25 bg-amber-400/[0.06] px-3 py-3 text-sm text-amber-100" role="alert">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-800" role="alert">
               {error}
               {!slots.length && (
                 <button type="button" onClick={() => void refresh()} className="ml-2 underline underline-offset-2">
@@ -281,18 +281,18 @@ export default function TeacherTimetablePage() {
                   key={`break-${row.label}`}
                   className={`flex items-center gap-3 px-3 py-2 rounded-lg opacity-75 ${
                     isCurrent
-                      ? 'bg-amber-400/[0.08] border border-amber-300/30'
-                      : 'bg-[#151F30] border border-slate-700/70'
+                      ? 'bg-amber-50 border border-amber-200'
+                      : 'bg-white border border-slate-200'
                   }`}
                 >
                   <div className={`w-10 h-8 rounded flex items-center justify-center text-[10px] font-bold uppercase ${
-                    isCurrent ? 'bg-amber-300/20 text-amber-300' : 'bg-slate-700 text-slate-400'
+                    isCurrent ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-500'
                   }`}>
                     {row.label === 'INTERVAL' ? 'INT' : row.label.substring(0, 3).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-xs text-slate-300">{row.label}</p>
-                    <p className="text-[10px] text-slate-500">
+                    <p className="font-medium text-xs text-slate-600">{row.label}</p>
+                    <p className="text-[10px] text-slate-400">
                       {formatTimeShort(row.start_time)} - {formatTimeShort(row.end_time)}
                       {duration ? ` · ${duration} min` : ''}
                     </p>
@@ -315,15 +315,15 @@ export default function TeacherTimetablePage() {
               return (
                 <div
                   key={`period-${row.period_number}`}
-                  className="flex items-center gap-2.5 rounded-xl border border-slate-700/70 bg-[#151F30] px-3 py-1.5 opacity-75"
+                  className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 opacity-75"
                 >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-xs font-bold text-slate-500">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold text-slate-400">
                     {row.period_number}
                   </div>
                   <div className="flex min-w-0 flex-1 items-baseline gap-2">
                     <p className="shrink-0 text-xs italic text-slate-400">Free period</p>
                     {startTime && (
-                      <p className="truncate text-[10px] text-slate-500">
+                      <p className="truncate text-[10px] text-slate-400">
                         {formatTimeShort(startTime)} - {formatTimeShort(endTime)}
                         {duration ? ` · ${duration} min` : ''}
                       </p>
@@ -339,30 +339,30 @@ export default function TeacherTimetablePage() {
                 key={`period-${row.period_number}`}
                 className={`flex items-center gap-2.5 rounded-xl border border-l-4 px-3 py-2 ${
                   isApproved
-                    ? 'border-emerald-300/30 border-l-emerald-400 bg-emerald-400/[0.08]'
-                    : 'border-amber-300/30 border-l-amber-300 bg-amber-400/[0.06]'
-                } ${isCurrent ? 'ring-1 ring-blue-400/50' : ''}`}
+                    ? 'border-emerald-200 border-l-emerald-500 bg-emerald-50'
+                    : 'border-amber-200 border-l-amber-400 bg-amber-50'
+                } ${isCurrent ? 'ring-1 ring-blue-400' : ''}`}
               >
                 <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
                   isApproved
-                    ? 'bg-emerald-400/20 text-emerald-100'
+                    ? 'bg-emerald-100 text-emerald-700'
                     : approval === 'pending'
-                      ? 'bg-amber-300/15 text-amber-100'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-amber-100 text-amber-700'
+                      : 'bg-slate-100 text-slate-500'
                 }`}>
                   {row.period_number}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-slate-100">{getAssignedSubject(slot) || 'Unassigned period'}</p>
-                  <p className={`text-xs font-medium ${isApproved ? 'text-emerald-100/90' : 'text-slate-400'}`}>
+                  <p className="text-sm font-semibold text-slate-800">{getAssignedSubject(slot) || 'Unassigned period'}</p>
+                  <p className={`text-xs font-medium ${isApproved ? 'text-emerald-700' : 'text-slate-500'}`}>
                     {getGradeRoomLabel(slot)}
                   </p>
-                  <p className="text-[10px] text-slate-400">{formatPeriodTime(slot.start_time || startTime, slot.end_time || endTime)}</p>
+                  <p className="text-[10px] text-slate-500">{formatPeriodTime(slot.start_time || startTime, slot.end_time || endTime)}</p>
                 </div>
                 <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${
                   isApproved
-                    ? 'bg-emerald-300/15 text-emerald-200'
-                    : 'bg-amber-300/15 text-amber-200'
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-amber-100 text-amber-700'
                 }`}>
                   {isApproved && <Check size={12} aria-hidden="true" />}
                   {isApproved ? 'Approved' : approval === 'pending' ? 'Pending' : 'Unassigned'}
@@ -372,7 +372,7 @@ export default function TeacherTimetablePage() {
           })}
         </div>
         {notice && (
-          <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full border border-slate-600/70 bg-slate-900/95 px-3 py-1.5 text-xs text-slate-100 shadow-lg" role="status" aria-live="polite">
+          <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 shadow-lg" role="status" aria-live="polite">
             {notice === 'updated' ? 'Timetable updated' : 'Up to date'}
           </div>
         )}

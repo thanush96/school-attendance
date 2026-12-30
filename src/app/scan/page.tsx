@@ -28,7 +28,7 @@ export default function ScanPage() {
   return (
     <Suspense
       fallback={
-        <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50 flex items-center justify-center">
+        <div className="min-h-screen min-h-[100dvh] bg-slate-50 flex items-center justify-center">
           <div className="animate-pulse text-slate-400">Loading...</div>
         </div>
       }
@@ -374,7 +374,7 @@ function ScanContent() {
 
   if (submitted) {
     return (
-      <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50 flex items-center justify-center px-6">
+      <div className="min-h-screen min-h-[100dvh] bg-slate-50 flex items-center justify-center px-6">
         <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-lg">
           <div className="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-4">
             <Check size={40} className="text-white" />
@@ -390,8 +390,8 @@ function ScanContent() {
   // CHECKOUT VIEW
   if (action === 'checkout' && activeSession) {
     return (
-      <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50">
-        <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+      <div className="min-h-screen min-h-[100dvh] bg-slate-50">
+        <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
           <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
           <h1 className="font-semibold">Check Out</h1>
           <SyncStatusPill />
@@ -432,8 +432,8 @@ function ScanContent() {
 
   // CHECKIN VIEW (teachers only)
   return (
-    <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50">
-      <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+    <div className="min-h-screen min-h-[100dvh] bg-slate-50">
+      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
         <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
         <h1 className="font-semibold">Check In</h1>
         <SyncStatusPill />
@@ -688,7 +688,7 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
 
   if (phase === 'done') {
     return (
-      <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-green-50 flex items-center justify-center">
+      <div className="min-h-screen min-h-[100dvh] bg-green-50 flex items-center justify-center">
         <div className="text-center">
           <div className="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-4">
             <Check size={40} className="text-white" />
@@ -701,8 +701,8 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
 
   if (phase === 'active') {
     return (
-      <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50">
-        <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+      <div className="min-h-screen min-h-[100dvh] bg-slate-50">
+        <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
             <h1 className="font-bold text-sm text-slate-900">Visit in Progress</h1>
@@ -734,8 +734,8 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
   }
 
   return (
-    <div className="teacher-theme-page teacher-scan-page min-h-screen min-h-[100dvh] bg-slate-50">
-      <header className="teacher-checkin-header bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+    <div className="min-h-screen min-h-[100dvh] bg-slate-50">
+      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
         <button onClick={() => router.back()} className="p-1"><ArrowLeft size={20} /></button>
         <h1 className="font-bold text-sm text-slate-900">Classroom Visit</h1>
         <div className="w-8" />
@@ -752,7 +752,7 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
             {VISIT_PURPOSES.map(p => (
               <button key={p} onClick={() => setPurpose(p)}
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                  purpose === p ? 'bg-[#1D4ED8] text-white' : 'bg-white border border-slate-200 text-slate-500 active:bg-slate-50'
+                  purpose === p ? 'bg-blue-700 text-white' : 'bg-white border border-slate-200 text-slate-500 active:bg-slate-50'
                 }`}>{p}</button>
             ))}
           </div>
@@ -764,7 +764,7 @@ function PrincipalVisitView({ roomCode, classroom, profile }: {
             placeholder="e.g., Observing Grade 7 Tamil period..." />
         </div>
         <button onClick={handleStartVisit} disabled={loading}
-          className="w-full py-4 bg-[#059669] text-white rounded-xl text-lg font-bold active:bg-emerald-700 disabled:opacity-50 transition-colors">
+          className="w-full py-4 bg-emerald-600 text-white rounded-xl text-lg font-bold active:bg-emerald-700 disabled:opacity-50 transition-colors">
           {loading ? 'Starting...' : 'Start Visit'}
         </button>
       </main>
