@@ -44,6 +44,14 @@ export interface CachedTimetableSlot {
   status?: string | null;
   assigned_subject?: string | null;
   assignedSubject?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface CachedTimetableMetadata {
+  teacher_id: string;
+  version_tag: string;
+  cached_at: string;
 }
 
 export interface CachedSubject {
@@ -105,6 +113,7 @@ const db = new Dexie('SchoolAttendance') as Dexie & {
   subjects: EntityTable<CachedSubject, 'id'>;
   periods: EntityTable<CachedPeriod, 'id'>;
   timetableSlots: EntityTable<CachedTimetableSlot, 'id'>;
+  timetableCache: EntityTable<CachedTimetableMetadata, 'teacher_id'>;
   syncQueue: EntityTable<SyncQueueItem, 'id'>;
   activeSessions: EntityTable<ActiveSession, 'id'>;
   authSession: EntityTable<CachedSession, 'key'>;
@@ -137,6 +146,30 @@ db.version(3).stores({
   timetableSlots: 'id, day_of_week, teacher_id, room_code',
   syncQueue: 'id, synced, created_at',
   activeSessions: 'id, room_code',
+  authSession: 'key',
+});
+
+db.version(4).stores({
+  profiles: 'id, staff_id, username',
+  classrooms: 'id, room_code, grade',
+  subjects: 'id, name, section',
+  periods: 'id, period_number',
+  timetableSlots: 'id, day_of_week, teacher_id, room_code',
+  timetableCache: 'teacher_id',
+  syncQueue: 'id, synced, created_at',
+  activeSessions: 'id, room_code',
+  authSession: 'key',
+});
+
+db.version(5).stores({
+  profiles: 'id, staff_id, username',
+  classrooms: 'id, room_code, grade',
+  subjects: 'id, name, section',
+  periods: 'id, period_number',
+  timetableSlots: 'id, day_of_week, teacher_id, room_code',
+  timetableCache: 'teacher_id',
+  syncQueue: 'id, synced, created_at',
+  activeSessions: 'id, room_code, teacher_id',
   authSession: 'key',
 });
 

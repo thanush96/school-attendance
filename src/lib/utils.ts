@@ -14,6 +14,17 @@ export function formatDate(date: Date | string): string {
   return d.toLocaleDateString('en-LK', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+export function getSchoolDateKey(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Colombo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const values = new Map(parts.map(part => [part.type, part.value]));
+  return `${values.get('year')}-${values.get('month')}-${values.get('day')}`;
+}
+
 export function formatDuration(mins: number): string {
   if (mins < 60) return `${mins} min`;
   const h = Math.floor(mins / 60);
