@@ -18,9 +18,9 @@ import {
 import { db, type ActiveSession, type CachedTimetableSlot } from '@/lib/db';
 import { useProfile } from '@/lib/hooks/use-profile';
 import { QRScanner } from '@/components/QRScanner';
-import { startAutoSync } from '@/lib/sync-engine';
+import { reconcileTeacherActiveSessions, startAutoSync } from '@/lib/sync-engine';
 import { useOnlineStatus } from '@/lib/hooks/use-online-status';
-import { formatTime } from '@/lib/utils';
+import { formatTime, getSchoolDateKey } from '@/lib/utils';
 import { activeSessionDurationMins, isTimeWithinRange, timeToMinutes } from '@/lib/session-duration';
 import { TeacherThemeToggle } from '@/components/TeacherThemeProvider';
 
@@ -77,8 +77,16 @@ export default function TeacherHomePage() {
 
   useEffect(() => {
     const load = async () => {
+      if (profile && navigator.onLine) {
+        try {
+          await reconcileTeacherActiveSessions(profile.id);
+        } catch (error) {
+          console.warn('Unable to refresh active sessions:', error);
+        }
+      }
+
       const all = await db.activeSessions.toArray();
-      const mine = (profile ? all.filter(s => !s.teacher_id || s.teacher_id === profile.id) : all);
+      const mine = profile ? all.filter(s => s.teacher_id === profile.id) : [];
       const timetable = await db.timetableSlots.toArray();
       const sessionsWithDuration = mine.map(session => ({
         ...session,
@@ -87,9 +95,12 @@ export default function TeacherHomePage() {
       setActiveSessions(sessionsWithDuration);
 
       if (profile) {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayKey = getSchoolDateKey(new Date());
         const queue = await db.syncQueue.toArray();
-        const todayItems = queue.filter(i => i.teacher_id === profile.id && i.check_in_at.startsWith(todayStr));
+        const todayItems = queue.filter(i =>
+          i.teacher_id === profile.id &&
+          getSchoolDateKey(new Date(i.check_in_at)) === todayKey
+        );
         setTodayCount(todayItems.length);
         setPendingCount(queue.filter(i => i.synced === 0).length);
 
@@ -257,7 +268,7 @@ export default function TeacherHomePage() {
   };
 
   const statusHeading = activeSession
-    ? `In class — ${activeSession.display_name}`
+    ? `${isOvertime ? 'Needs checkout' : 'In class'} — ${activeSession.display_name}`
     : currentSlot
       ? `Current class — ${currentSlot.subject}`
       : displaySlot
@@ -356,7 +367,7 @@ export default function TeacherHomePage() {
       </dialog>
 
       <main className="mx-auto flex w-full max-w-lg flex-col gap-4 px-4 pb-8 pt-4">
-        <section className="flex flex-col items-center py-1" aria-label="Class session timer">
+        <section className="flex flex-col items-center py-1" aria-label={isOvertime ? 'Active session needs checkout' : 'Class session timer'}>
           <button
             type="button"
             onClick={() => activeSession ? checkOutSession(activeSession) : scanTriggerRef.current?.()}
@@ -405,16 +416,16 @@ export default function TeacherHomePage() {
               {isActive && activeSession ? (
                 <>
                   <span className="mb-1.5 flex h-2.5 w-2.5">
-                    <span className="absolute h-2.5 w-2.5 animate-ping rounded-full bg-emerald-400 opacity-60" />
-                    <span className="relative h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                    <span className={`absolute h-2.5 w-2.5 animate-ping rounded-full opacity-60 ${isOvertime ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+                    <span className={`relative h-2.5 w-2.5 rounded-full ${isOvertime ? 'bg-amber-400' : 'bg-emerald-400'}`} />
                   </span>
                   <p className={`text-4xl font-semibold tabular-nums tracking-tight ${isOvertime ? 'text-amber-300' : 'text-white'}`}>
                     {hasDuration
                       ? (isOvertime ? `+${timerText(elapsedSec - durationSec)}` : timerText(remainingSec))
                       : timerText(elapsedSec)}
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {hasDuration ? (isOvertime ? 'Overtime' : 'remaining') : 'elapsed · no scheduled duration'}
+                  <p className={`mt-1 text-xs ${isOvertime ? 'font-semibold text-amber-300' : 'text-slate-400'}`}>
+                    {hasDuration ? (isOvertime ? 'Needs checkout · overtime' : 'Active · in period') : 'Active · elapsed · no scheduled duration'}
                   </p>
                   <p className="mt-2 max-w-full truncate text-sm font-semibold text-slate-100">{activeSession.display_name}</p>
                   <div className="mt-1 flex items-center gap-1.5">

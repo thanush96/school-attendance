@@ -1,13 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { db, type CachedTimetableSlot, type CachedPeriod } from '@/lib/db';
-import { useProfile } from '@/lib/hooks/use-profile';
-import { cacheProfileAndClassrooms } from '@/lib/sync-engine';
-import { Clock, MapPin, BookOpen, Check } from 'lucide-react';
+import { useRef, useState } from 'react';
+import type { CachedTimetableSlot } from '@/lib/db';
+import { useTeacherTimetable } from '@/lib/hooks/use-teacher-timetable';
+import { Clock, MapPin, BookOpen, Check, RefreshCw, Loader2 } from 'lucide-react';
 import { isTimeWithinRange, timeToMinutes } from '@/lib/session-duration';
 
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
 type SlotApproval = 'approved' | 'pending' | 'unassigned';
@@ -57,28 +55,54 @@ function getAssignedSubject(slot: CachedTimetableSlot) {
   return typeof assignedSubject === 'string' && assignedSubject.trim() ? assignedSubject.trim() : '';
 }
 
+function normalizeLabel(label: string) {
+  return label.trim().toLowerCase().replace(/[\p{P}\p{S}\s]/gu, '');
+}
+
+function getGradeRoomLabel(slot: CachedTimetableSlot) {
+  const gradeLabel = typeof slot.grade === 'number' ? `Grade ${slot.grade}` : '';
+  const roomLabel = slot.classroom_display_name?.trim() || '';
+  if (!gradeLabel) return roomLabel || slot.room_code;
+  if (!roomLabel) return gradeLabel;
+
+  const normalizedGrade = normalizeLabel(gradeLabel);
+  const labels = [gradeLabel, ...roomLabel.split(/\s*[·•]\s*/)]
+    .map(label => label.trim())
+    .filter(Boolean);
+  const uniqueLabels = labels.filter((label, index) =>
+    labels.findIndex(candidate => normalizeLabel(candidate) === normalizeLabel(label)) === index
+  );
+  const hasGradeWithDetails = uniqueLabels.some(label => {
+    const normalized = normalizeLabel(label);
+    return normalized.length > normalizedGrade.length && normalized.startsWith(normalizedGrade);
+  });
+  return uniqueLabels
+    .filter(label => !(hasGradeWithDetails && normalizeLabel(label) === normalizedGrade))
+    .join(' · ');
+}
+
 export default function TeacherTimetablePage() {
-  const { profile } = useProfile();
-  const [slots, setSlots] = useState<CachedTimetableSlot[]>([]);
-  const [periods, setPeriods] = useState<CachedPeriod[]>([]);
+  const { slots, periods, loading, refreshing, error, notice, refresh } = useTeacherTimetable();
+  const touchStartY = useRef<number | null>(null);
   const [selectedDay, setSelectedDay] = useState(() => {
     const d = new Date().getDay();
     return d >= 1 && d <= 5 ? d : 1;
   });
 
-  useEffect(() => {
-    async function load() {
-      // Refresh cache from server first, then read from IndexedDB
-      if (navigator.onLine) {
-        await cacheProfileAndClassrooms().catch(() => {});
-      }
-      const s = await db.timetableSlots.toArray();
-      setSlots(s);
-      const p = await db.periods.orderBy('period_number').toArray();
-      setPeriods(p);
+  const handleTouchStart = (event: React.TouchEvent<HTMLElement>) => {
+    const scrollTop = window.scrollY || document.documentElement.scrollTop;
+    touchStartY.current = scrollTop === 0 && event.touches.length === 1
+      ? event.touches[0].clientY
+      : null;
+  };
+
+  const handleTouchEnd = (event: React.TouchEvent<HTMLElement>) => {
+    const startY = touchStartY.current;
+    touchStartY.current = null;
+    if (startY !== null && event.changedTouches[0].clientY - startY >= 72) {
+      void refresh();
     }
-    load();
-  }, []);
+  };
 
   const todayDay = new Date().getDay();
   const isToday = selectedDay === todayDay;
@@ -149,7 +173,11 @@ export default function TeacherTimetablePage() {
         <h1 className="font-bold text-lg text-slate-50">My Timetable</h1>
       </header>
 
-      <main className="teacher-theme-page mx-auto max-w-lg space-y-4 p-4 text-white">
+      <main
+        className="teacher-theme-page mx-auto max-w-lg space-y-4 p-4 text-white"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
         {/* Up Next / Current Period highlight */}
         {highlightSlot && isToday && (
           <div className={`rounded-2xl border p-4 ${currentSlot ? 'border-blue-400/30 bg-blue-500/15 text-white' : 'border-amber-300/25 bg-amber-400/[0.08] text-slate-100'}`}>
@@ -200,24 +228,51 @@ export default function TeacherTimetablePage() {
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[10px] text-slate-400" aria-label="Timetable legend">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-[3px] rounded-full bg-emerald-400" />
-            Approved
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-amber-300" />
-            Pending / Unassigned
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-slate-600" />
-            Free / Break
-          </span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[10px] text-slate-400" aria-label="Timetable legend">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-[3px] rounded-full bg-emerald-400" />
+              Approved
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-amber-300" />
+              Pending / Unassigned
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-slate-600" />
+              Free / Break
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            disabled={loading || refreshing}
+            aria-label="Refresh timetable"
+            aria-busy={refreshing}
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium text-slate-400 transition-colors hover:bg-slate-700/60 hover:text-slate-200 disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
+            Refresh
+          </button>
         </div>
 
         {/* Chronological schedule list */}
         <div className="space-y-1.5">
-          {SCHEDULE_ORDER.map((row) => {
+          {loading ? (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-700/70 bg-[#151F30] py-8 text-sm text-slate-400" role="status">
+              <Loader2 size={18} className="animate-spin text-blue-300" />
+              Loading timetable...
+            </div>
+          ) : error ? (
+            <div className="rounded-xl border border-amber-300/25 bg-amber-400/[0.06] px-3 py-3 text-sm text-amber-100" role="alert">
+              {error}
+              {!slots.length && (
+                <button type="button" onClick={() => void refresh()} className="ml-2 underline underline-offset-2">
+                  Try again
+                </button>
+              )}
+            </div>
+          ) : SCHEDULE_ORDER.map((row) => {
             if (row.type === 'break') {
               const isCurrent = isBreakCurrent(row.start_time, row.end_time);
               const duration = getDurationMinutes(row.start_time, row.end_time);
@@ -260,15 +315,15 @@ export default function TeacherTimetablePage() {
               return (
                 <div
                   key={`period-${row.period_number}`}
-                  className="flex items-center gap-3 rounded-lg border border-slate-700/70 bg-[#151F30] px-3 py-2.5 opacity-60"
+                  className="flex items-center gap-2.5 rounded-xl border border-slate-700/70 bg-[#151F30] px-3 py-1.5 opacity-75"
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-800 text-sm font-bold text-slate-500">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-xs font-bold text-slate-500">
                     {row.period_number}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm italic text-slate-400">Free period</p>
+                  <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                    <p className="shrink-0 text-xs italic text-slate-400">Free period</p>
                     {startTime && (
-                      <p className="text-[10px] text-slate-500">
+                      <p className="truncate text-[10px] text-slate-500">
                         {formatTimeShort(startTime)} - {formatTimeShort(endTime)}
                         {duration ? ` · ${duration} min` : ''}
                       </p>
@@ -282,13 +337,13 @@ export default function TeacherTimetablePage() {
             return (
               <div
                 key={`period-${row.period_number}`}
-                className={`flex items-center gap-3 rounded-xl border border-l-4 p-3 ${
+                className={`flex items-center gap-2.5 rounded-xl border border-l-4 px-3 py-2 ${
                   isApproved
                     ? 'border-emerald-300/30 border-l-emerald-400 bg-emerald-400/[0.08]'
                     : 'border-amber-300/30 border-l-amber-300 bg-amber-400/[0.06]'
                 } ${isCurrent ? 'ring-1 ring-blue-400/50' : ''}`}
               >
-                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${
+                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
                   isApproved
                     ? 'bg-emerald-400/20 text-emerald-100'
                     : approval === 'pending'
@@ -300,10 +355,9 @@ export default function TeacherTimetablePage() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-slate-100">{getAssignedSubject(slot) || 'Unassigned period'}</p>
                   <p className={`text-xs font-medium ${isApproved ? 'text-emerald-100/90' : 'text-slate-400'}`}>
-                    {typeof slot.grade === 'number' ? `Grade ${slot.grade}` : slot.classroom_display_name || slot.room_code}
-                    {slot.grade !== undefined && slot.classroom_display_name ? ` · ${slot.classroom_display_name}` : ''}
+                    {getGradeRoomLabel(slot)}
                   </p>
-                  <p className="text-xs text-slate-400">{formatPeriodTime(slot.start_time || startTime, slot.end_time || endTime)}</p>
+                  <p className="text-[10px] text-slate-400">{formatPeriodTime(slot.start_time || startTime, slot.end_time || endTime)}</p>
                 </div>
                 <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${
                   isApproved
@@ -317,6 +371,11 @@ export default function TeacherTimetablePage() {
             );
           })}
         </div>
+        {notice && (
+          <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full border border-slate-600/70 bg-slate-900/95 px-3 py-1.5 text-xs text-slate-100 shadow-lg" role="status" aria-live="polite">
+            {notice === 'updated' ? 'Timetable updated' : 'Up to date'}
+          </div>
+        )}
       </main>
     </div>
   );

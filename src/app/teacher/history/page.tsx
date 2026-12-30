@@ -1,18 +1,20 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { db } from '@/lib/db';
+import { db, type ActiveSession, type CachedTimetableSlot } from '@/lib/db';
 import { useProfile } from '@/lib/hooks/use-profile';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
 import { createClient } from '@/lib/supabase-client';
-import { formatTime } from '@/lib/utils';
+import { activeSessionDurationMins, DEFAULT_SINGLE_PERIOD_DURATION_MINS } from '@/lib/session-duration';
+import { formatTime, getSchoolDateKey } from '@/lib/utils';
 import { Check, Upload, Clock, AlertTriangle, ChevronDown } from 'lucide-react';
 
 interface HistoryItem {
   id: string;
+  teacher_id: string;
   room_code: string;
   subject: string;
-  period_type: string;
+  period_type: ActiveSession['period_type'];
   check_in_at: string;
   check_out_at: string | null;
   duration_mins: number | null;
@@ -20,6 +22,28 @@ interface HistoryItem {
   status: string;
   synced: boolean;
   display_name?: string;
+  is_overdue: boolean;
+}
+
+function isOverdueSession(item: HistoryItem, slots: CachedTimetableSlot[], now: Date) {
+  if (item.status !== 'active' || item.check_out_at) return false;
+  const checkIn = new Date(item.check_in_at);
+  if (getSchoolDateKey(checkIn) !== getSchoolDateKey(now)) return true;
+
+  const session: ActiveSession = {
+    id: item.id,
+    teacher_id: item.teacher_id,
+    room_code: item.room_code,
+    display_name: item.display_name || item.room_code,
+    subject: item.subject,
+    period_type: item.period_type,
+    check_in_at: item.check_in_at,
+    is_double: item.period_type === 'double_period',
+    duration_mins: item.duration_mins ?? undefined,
+  };
+  const expectedDuration = activeSessionDurationMins(session, slots) ??
+    (item.period_type === 'double_period' ? DEFAULT_SINGLE_PERIOD_DURATION_MINS * 2 : DEFAULT_SINGLE_PERIOD_DURATION_MINS);
+  return now.getTime() - checkIn.getTime() >= expectedDuration * 60000;
 }
 
 export default function HistoryPage() {
@@ -41,11 +65,12 @@ export default function HistoryPage() {
 
       for (const item of localItems) {
         history.push({
-          id: item.id, room_code: item.room_code, subject: item.subject,
+          id: item.id, teacher_id: item.teacher_id, room_code: item.room_code, subject: item.subject,
           period_type: item.period_type, check_in_at: item.check_in_at,
           check_out_at: item.check_out_at || null, duration_mins: item.duration_mins || null,
           lesson_note: item.lesson_note || null, status: item.status,
           synced: item.synced === 1, display_name: getDisplayName(item.room_code),
+          is_overdue: false,
         });
       }
 
@@ -61,21 +86,26 @@ export default function HistoryPage() {
 
           if (data) {
             for (const log of data) {
-              if (!history.find(h => h.id === log.id)) {
-                history.push({
-                  id: log.id, room_code: log.room_code, subject: log.subject,
-                  period_type: log.period_type, check_in_at: log.check_in_at,
-                  check_out_at: log.check_out_at, duration_mins: log.duration_mins,
-                  lesson_note: log.lesson_note, status: log.status,
-                  synced: true, display_name: (log.classrooms as Record<string, string>)?.display_name || log.room_code,
-                });
-              }
+              const serverItem: HistoryItem = {
+                id: log.id, teacher_id: log.teacher_id, room_code: log.room_code, subject: log.subject,
+                period_type: log.period_type, check_in_at: log.check_in_at,
+                check_out_at: log.check_out_at, duration_mins: log.duration_mins,
+                lesson_note: log.lesson_note, status: log.status,
+                synced: true, display_name: (log.classrooms as Record<string, string>)?.display_name || log.room_code,
+                is_overdue: false,
+              };
+              const localIndex = history.findIndex(item => item.id === log.id);
+              if (localIndex === -1) history.push(serverItem);
+              else if (history[localIndex].synced) history[localIndex] = serverItem;
             }
           }
         } catch { /* offline */ }
       }
 
       history.sort((a, b) => new Date(b.check_in_at).getTime() - new Date(a.check_in_at).getTime());
+      const timetable = await db.timetableSlots.toArray();
+      const now = new Date();
+      for (const item of history) item.is_overdue = isOverdueSession(item, timetable, now);
       setHasMore(history.length > pageLimit);
       setItems(history.slice(0, pageLimit));
       setLoading(false);
@@ -86,10 +116,16 @@ export default function HistoryPage() {
 
   const handleLoadMore = () => { setLoadingMore(true); setPageLimit(p => p + 20); };
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const todayItems = items.filter(i => i.check_in_at.startsWith(todayStr));
-  const olderItems = items.filter(i => !i.check_in_at.startsWith(todayStr));
-  const todayMins = todayItems.reduce((s, i) => s + (i.duration_mins || 0), 0);
+  const todayKey = getSchoolDateKey(new Date());
+  const todayItems = items.filter(i => getSchoolDateKey(new Date(i.check_in_at)) === todayKey);
+  const olderItems = items.filter(i => getSchoolDateKey(new Date(i.check_in_at)) !== todayKey);
+  const activeItems = items.filter(i => i.status === 'active' && !i.check_out_at);
+  const inPeriodItems = activeItems.filter(i => !i.is_overdue);
+  const overdueItems = activeItems.filter(i => i.is_overdue);
+  const todayCompletedItems = todayItems.filter(i => !activeItems.includes(i));
+  const olderCompletedItems = olderItems.filter(i => !activeItems.includes(i));
+  const todayMins = todayItems.reduce((sum, item) =>
+    sum + (item.check_out_at ? item.duration_mins || 0 : 0), 0);
   const syncedCount = todayItems.filter(i => i.synced).length;
   const pendingCount = todayItems.filter(i => !i.synced).length;
 
@@ -114,7 +150,7 @@ export default function HistoryPage() {
             </div>
             <div className="px-2 py-2 text-center">
               <p className="text-base font-black tabular-nums text-slate-100">{todayMins}</p>
-              <p className="text-[9px] leading-tight text-slate-400">Minutes</p>
+              <p className="text-[9px] leading-tight text-slate-400">Completed min</p>
             </div>
             <div className="px-2 py-2 text-center">
               <p className="text-base font-black tabular-nums text-emerald-300">{syncedCount}</p>
@@ -138,19 +174,35 @@ export default function HistoryPage() {
           </div>
         ) : (
           <>
-            {todayItems.length > 0 && (
+            {inPeriodItems.length > 0 && (
               <div className="mb-4">
-                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Today</p>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Active (In Period)</p>
                 <div className="space-y-1.5">
-                  {todayItems.map(item => <HistoryRow key={item.id} item={item} />)}
+                  {inPeriodItems.map(item => <HistoryRow key={item.id} item={item} />)}
                 </div>
               </div>
             )}
-            {olderItems.length > 0 && (
+            {overdueItems.length > 0 && (
+              <div className="mb-4">
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-amber-300">Overdue / Missing Checkout</p>
+                <div className="space-y-1.5">
+                  {overdueItems.map(item => <HistoryRow key={item.id} item={item} />)}
+                </div>
+              </div>
+            )}
+            {todayCompletedItems.length > 0 && (
+              <div className="mb-4">
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Today</p>
+                <div className="space-y-1.5">
+                  {todayCompletedItems.map(item => <HistoryRow key={item.id} item={item} />)}
+                </div>
+              </div>
+            )}
+            {olderCompletedItems.length > 0 && (
               <div>
                 <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Earlier</p>
                 <div className="space-y-1.5">
-                  {olderItems.map(item => <HistoryRow key={item.id} item={item} />)}
+                  {olderCompletedItems.map(item => <HistoryRow key={item.id} item={item} />)}
                 </div>
               </div>
             )}
@@ -169,16 +221,18 @@ export default function HistoryPage() {
 }
 
 function HistoryRow({ item }: { item: HistoryItem }) {
-  const isActive = item.status === 'active';
+  const isActive = item.status === 'active' && !item.check_out_at;
   const isAutoClose = item.status === 'auto_closed';
+  const isOverdue = isActive && item.is_overdue;
+  const displayedDuration = isActive ? null : item.duration_mins;
 
   return (
     <div className={`flex overflow-hidden rounded-lg border bg-[#151F30] ${
-      !item.synced ? 'border-amber-400/40' : isActive ? 'border-emerald-400/40' : 'border-slate-700/80'
+      isOverdue ? 'border-amber-400/50' : !item.synced ? 'border-amber-400/40' : isActive ? 'border-emerald-400/40' : 'border-slate-700/80'
     }`}>
       {/* Left accent */}
       <div className={`w-1 shrink-0 ${
-        isActive ? 'bg-emerald-400' : !item.synced ? 'bg-amber-400' : isAutoClose ? 'bg-red-400' : 'bg-emerald-400'
+        isOverdue ? 'bg-amber-400' : isActive ? 'bg-emerald-400' : !item.synced ? 'bg-amber-400' : isAutoClose ? 'bg-red-400' : 'bg-emerald-400'
       }`} />
 
       <div className="min-w-0 flex-1 px-3 py-2">
@@ -190,8 +244,8 @@ function HistoryRow({ item }: { item: HistoryItem }) {
               {formatTime(item.check_in_at)}
               {item.check_out_at && ` – ${formatTime(item.check_out_at)}`}
             </span>
-            {item.duration_mins != null && (
-              <span className="text-xs font-bold tabular-nums text-slate-100">{item.duration_mins}m</span>
+            {displayedDuration != null && (
+              <span className="text-xs font-bold tabular-nums text-slate-100">{displayedDuration}m</span>
             )}
           </div>
         </div>
@@ -207,7 +261,8 @@ function HistoryRow({ item }: { item: HistoryItem }) {
             }`}>
               {item.period_type === 'double_period' ? 'Double' : item.period_type === 'relief' ? 'Relief' : 'Regular'}
             </span>
-            {isActive && <span className="rounded bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">Active</span>}
+            {isActive && !isOverdue && <span className="rounded bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">Active (In Period)</span>}
+            {isOverdue && <span className="rounded bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">Overdue / Missing Checkout</span>}
             {isAutoClose && <span className="flex items-center gap-0.5 rounded bg-red-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-red-300"><AlertTriangle size={9} />Auto</span>}
           </div>
           <div className="shrink-0 ml-1">

@@ -1,8 +1,9 @@
 'use client';
 
-import { db } from './db';
+import { db, type ActiveSession } from './db';
 import { createClient } from './supabase-client';
 import { activeSessionDurationMins } from './session-duration';
+import { fetchTimetableFromSupabase, writeCachedTimetable } from './teacher-timetable-cache';
 
 let syncInProgress = false;
 
@@ -15,6 +16,7 @@ export async function syncQueue(): Promise<{ synced: number; failed: number }> {
     if (pending.length === 0) return { synced: 0, failed: 0 };
 
     const supabase = createClient();
+    const changedTeachers = new Set<string>();
     let synced = 0;
     let failed = 0;
 
@@ -39,10 +41,19 @@ export async function syncQueue(): Promise<{ synced: number; failed: number }> {
           failed++;
         } else {
           await db.syncQueue.update(item.id, { synced: 1 });
+          changedTeachers.add(item.teacher_id);
           synced++;
         }
       } catch {
         failed++;
+      }
+    }
+
+    for (const teacherId of changedTeachers) {
+      try {
+        await reconcileTeacherActiveSessions(teacherId);
+      } catch (error) {
+        console.error('Unable to reconcile active sessions after sync:', error);
       }
     }
 
@@ -54,6 +65,84 @@ export async function syncQueue(): Promise<{ synced: number; failed: number }> {
 
 export function getPendingCount(): Promise<number> {
   return db.syncQueue.where('synced').equals(0).count();
+}
+
+export async function reconcileTeacherActiveSessions(teacherId: string): Promise<ActiveSession[]> {
+  const { data: serverSessions, error } = await createClient()
+    .from('attendance_logs')
+    .select('id, teacher_id, room_code, subject, period_type, check_in_at, check_out_at, duration_mins, status, classrooms(display_name)')
+    .eq('teacher_id', teacherId)
+    .eq('status', 'active')
+    .is('check_out_at', null)
+    .order('check_in_at', { ascending: false });
+  if (error) throw error;
+
+  const [localSessions, queueItems, cachedSlots, classrooms] = await Promise.all([
+    db.activeSessions.where('teacher_id').equals(teacherId).toArray(),
+    db.syncQueue.toArray(),
+    db.timetableSlots.toArray(),
+    db.classrooms.toArray(),
+  ]);
+  const pendingItems = queueItems.filter(item => item.teacher_id === teacherId && item.synced === 0);
+  const pendingCheckouts = new Set(
+    pendingItems.filter(item => item.type === 'checkout').map(item => item.id)
+  );
+  const nextSessions = new Map<string, ActiveSession>();
+
+  for (const log of serverSessions ?? []) {
+    if (!pendingCheckouts.has(log.id) && !log.check_out_at && log.status === 'active') {
+      const classroomValue = log.classrooms as unknown;
+      const classroom = (Array.isArray(classroomValue) ? classroomValue[0] : classroomValue) as
+        | Record<string, unknown>
+        | null
+        | undefined;
+      const activeSession: ActiveSession = {
+        id: log.id,
+        teacher_id: log.teacher_id,
+        room_code: log.room_code,
+        display_name: typeof classroom?.display_name === 'string' ? classroom.display_name : log.room_code,
+        subject: log.subject,
+        period_type: log.period_type as ActiveSession['period_type'],
+        check_in_at: log.check_in_at,
+        is_double: log.period_type === 'double_period',
+        duration_mins: typeof log.duration_mins === 'number' ? log.duration_mins : undefined,
+      };
+      nextSessions.set(log.id, {
+        ...activeSession,
+        duration_mins: activeSessionDurationMins(activeSession, cachedSlots),
+      });
+    }
+  }
+
+  for (const item of pendingItems) {
+    if (item.type !== 'checkin' || item.status !== 'active' || pendingCheckouts.has(item.id) || nextSessions.has(item.id)) {
+      continue;
+    }
+    const localSession = localSessions.find(session => session.id === item.id);
+    const room = classrooms.find(classroom => classroom.room_code === item.room_code);
+    const activeSession: ActiveSession = localSession ?? {
+      id: item.id,
+      teacher_id: item.teacher_id,
+      room_code: item.room_code,
+      display_name: room?.display_name || item.room_code,
+      subject: item.subject,
+      period_type: item.period_type,
+      check_in_at: item.check_in_at,
+      is_double: item.period_type === 'double_period',
+      duration_mins: item.duration_mins,
+    };
+    nextSessions.set(item.id, {
+      ...activeSession,
+      duration_mins: activeSessionDurationMins(activeSession, cachedSlots),
+    });
+  }
+
+  const reconciledSessions = [...nextSessions.values()];
+  await db.transaction('rw', db.activeSessions, async () => {
+    await db.activeSessions.where('teacher_id').equals(teacherId).delete();
+    if (reconciledSessions.length > 0) await db.activeSessions.bulkPut(reconciledSessions);
+  });
+  return reconciledSessions;
 }
 
 export async function cacheProfileAndClassrooms(accessToken?: string) {
@@ -89,97 +178,10 @@ export async function cacheProfileAndClassrooms(accessToken?: string) {
 
   // Cache timetable slots for the current teacher
   if (profile) {
-    const { data: slots } = await supabase
-      .from('timetable_slots')
-      .select('*, classrooms(display_name, grade)')
-      .eq('teacher_id', profile.id)
-      .order('day_of_week')
-      .order('period_number');
-    if (slots) {
-      await db.timetableSlots.clear();
-      await db.timetableSlots.bulkPut(
-        slots.map((s: Record<string, unknown>) => ({
-          id: s.id as string,
-          day_of_week: s.day_of_week as number,
-          period_number: s.period_number as number,
-          start_time: s.start_time as string,
-          end_time: s.end_time as string,
-          room_code: s.room_code as string,
-          teacher_id: s.teacher_id as string,
-          subject: s.subject as string,
-          classroom_display_name: (s.classrooms as Record<string, string>)?.display_name,
-          grade: (s.classrooms as Record<string, number>)?.grade,
-          approved: typeof s.approved === 'boolean' ? s.approved : undefined,
-          is_approved: typeof s.is_approved === 'boolean' ? s.is_approved : undefined,
-          isApproved: typeof s.isApproved === 'boolean' ? s.isApproved : undefined,
-          approval_status: typeof s.approval_status === 'string' ? s.approval_status : undefined,
-          approvalStatus: typeof s.approvalStatus === 'string' ? s.approvalStatus : undefined,
-          status: typeof s.status === 'string' ? s.status : undefined,
-          assigned_subject: typeof s.assigned_subject === 'string' ? s.assigned_subject : undefined,
-          assignedSubject: typeof s.assignedSubject === 'string' ? s.assignedSubject : undefined,
-        }))
-      );
-    }
+    const timetable = await fetchTimetableFromSupabase(profile.id);
+    await writeCachedTimetable(profile.id, timetable.slots, timetable.versionTag);
 
-    // Reconcile active sessions from server
-    // If the server shows a session as completed/closed but local IndexedDB
-    // still has it as active, remove it locally. And vice versa.
-    const localSessions = await db.activeSessions.where('teacher_id').equals(profile.id).toArray();
-    if (localSessions.length > 0) {
-      const ids = localSessions.map(s => s.id);
-      const { data: serverLogs } = await supabase
-        .from('attendance_logs')
-        .select('id, status, check_out_at')
-        .in('id', ids);
-
-      if (serverLogs) {
-        for (const log of serverLogs) {
-          // If server says it's no longer active, remove local active session
-          if (log.status !== 'active' || log.check_out_at) {
-            await db.activeSessions.delete(log.id);
-          }
-        }
-      }
-    }
-
-    // Also check: if server has an active session we don't have locally, add it
-    const { data: serverActive } = await supabase
-      .from('attendance_logs')
-      .select('id, teacher_id, room_code, subject, period_type, check_in_at, classrooms(display_name)')
-      .eq('teacher_id', profile.id)
-      .eq('status', 'active')
-      .is('check_out_at', null);
-
-    if (serverActive) {
-      const cachedSlots = await db.timetableSlots.toArray();
-      for (const log of serverActive) {
-        const exists = await db.activeSessions.get(log.id);
-        if (!exists) {
-          const classrooms = log.classrooms as unknown;
-          const classroom = (Array.isArray(classrooms) ? classrooms[0] : classrooms) as
-            | Record<string, unknown>
-            | null
-            | undefined;
-          const displayName = typeof classroom?.display_name === 'string'
-            ? classroom.display_name
-            : log.room_code;
-          const activeSession = {
-            id: log.id,
-            teacher_id: log.teacher_id,
-            room_code: log.room_code,
-            display_name: displayName,
-            subject: log.subject,
-            period_type: log.period_type as 'regular' | 'relief' | 'double_period',
-            check_in_at: log.check_in_at,
-            is_double: log.period_type === 'double_period',
-          };
-          await db.activeSessions.put({
-            ...activeSession,
-            duration_mins: activeSessionDurationMins(activeSession, cachedSlots),
-          });
-        }
-      }
-    }
+    await reconcileTeacherActiveSessions(profile.id);
   }
 }
 
