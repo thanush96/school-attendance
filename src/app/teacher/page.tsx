@@ -11,7 +11,6 @@ import {
   LogOut,
   QrCode,
   AlertTriangle,
-  UsersRound,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -613,8 +612,7 @@ export default function TeacherHomePage() {
             </span>
             <ChevronRight size={18} className="shrink-0 text-slate-400" />
           </button>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <QuickAction icon={<UsersRound size={15} />} label="Substitute" onClick={() => router.push('/teacher/substitute')} />
+          <div className="mt-4">
             <QuickAction icon={<FileText size={15} />} label="Class Logs" onClick={() => router.push('/teacher/history')} />
           </div>
         </section>
