@@ -323,6 +323,7 @@ function ScanContent() {
     setConflictSession(null);
     setShowConflict(false);
 
+    window.dispatchEvent(new Event('attendance-changed'));
     setSubmitted(true);
     setTimeout(() => router.push('/teacher'), 1500);
   };
@@ -368,6 +369,7 @@ function ScanContent() {
     }
 
     await db.activeSessions.delete(sessionId);
+    window.dispatchEvent(new Event('attendance-changed'));
     setSubmitted(true);
     setTimeout(() => router.push('/teacher'), 1500);
   };
@@ -571,24 +573,35 @@ function ScanContent() {
           </div>
         )}
 
-        {/* Subject Selection */}
+        {/* Subject Selection — locked when timetable match is exact and no override reason */}
         <div>
-          <label className="block text-sm font-medium text-slate-900 mb-2">Select Subject</label>
-          <div className="flex flex-wrap gap-2">
-            {(profile?.subjects || []).map((subject) => (
-              <button
-                key={subject}
-                onClick={() => setSelectedSubject(subject)}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                  selectedSubject === subject
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-white border border-slate-300 text-slate-700 active:bg-slate-100'
-                }`}
-              >
-                {subject}
-              </button>
-            ))}
-          </div>
+          <label className="block text-sm font-medium text-slate-900 mb-2">
+            {timetableMatch === 'exact' && !needsReason ? 'Subject' : 'Select Subject'}
+          </label>
+          {timetableMatch === 'exact' && !needsReason && scheduledSlot ? (
+            <div className="flex items-center gap-2">
+              <span className="px-4 py-2 rounded-full text-sm font-medium bg-blue-600 text-white">
+                {scheduledSlot.subject}
+              </span>
+              <span className="text-xs text-green-700 font-medium">Matched from Timetable</span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {(profile?.subjects || []).map((subject) => (
+                <button
+                  key={subject}
+                  onClick={() => setSelectedSubject(subject)}
+                  className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+                    selectedSubject === subject
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-white border border-slate-300 text-slate-700 active:bg-slate-100'
+                  }`}
+                >
+                  {subject}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Check In Button */}

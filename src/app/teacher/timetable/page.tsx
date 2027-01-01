@@ -1,14 +1,17 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import type { CachedTimetableSlot } from '@/lib/db';
+import { useEffect, useRef, useState } from 'react';
+import type { CachedTimetableSlot, SyncQueueItem, ActiveSession } from '@/lib/db';
+import { db } from '@/lib/db';
 import { useTeacherTimetable } from '@/lib/hooks/use-teacher-timetable';
-import { Clock, MapPin, BookOpen, Check, RefreshCw, Loader2 } from 'lucide-react';
+import { useProfile } from '@/lib/hooks/use-profile';
+import { Clock, MapPin, BookOpen, Check, RefreshCw, Loader2, CircleDot, Minus } from 'lucide-react';
 import { isTimeWithinRange, timeToMinutes } from '@/lib/session-duration';
+import { getSchoolDateKey } from '@/lib/utils';
 
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
-type SlotApproval = 'approved' | 'pending' | 'unassigned';
+type AttendanceStatus = 'attended' | 'in_progress' | 'not_attended' | 'scheduled';
 
 // Chronological schedule order including breaks
 type ScheduleRow =
@@ -28,26 +31,6 @@ const SCHEDULE_ORDER: ScheduleRow[] = [
   { type: 'period', period_number: 7 },
   { type: 'period', period_number: 8 },
 ];
-
-function getSlotApproval(slot: CachedTimetableSlot): SlotApproval {
-  const record = slot as CachedTimetableSlot & Record<string, unknown>;
-  const flags = [record.approved, record.is_approved, record.isApproved];
-
-  for (const flag of flags) {
-    if (typeof flag === 'boolean') return flag ? 'approved' : 'pending';
-  }
-
-  const statuses = [record.approval_status, record.approvalStatus, record.status];
-  for (const status of statuses) {
-    if (typeof status !== 'string') continue;
-    const normalized = status.trim().toLowerCase();
-    if (['pending', 'unapproved', 'rejected', 'draft'].includes(normalized)) return 'pending';
-    if (['approved', 'assigned'].includes(normalized)) return 'approved';
-    if (['unassigned', 'free'].includes(normalized)) return 'unassigned';
-  }
-
-  return getAssignedSubject(slot) ? 'approved' : 'unassigned';
-}
 
 function getAssignedSubject(slot: CachedTimetableSlot) {
   const record = slot as CachedTimetableSlot & Record<string, unknown>;
@@ -81,13 +64,84 @@ function getGradeRoomLabel(slot: CachedTimetableSlot) {
     .join(' · ');
 }
 
+/** Derive attendance status for a timetable slot from local Dexie data */
+function getSlotAttendanceStatus(
+  slot: CachedTimetableSlot,
+  todayKey: string,
+  selectedDay: number,
+  todayDay: number,
+  currentTimeMinutes: number,
+  syncItems: SyncQueueItem[],
+  activeSessions: ActiveSession[],
+): AttendanceStatus {
+  // Only derive attendance for today
+  if (selectedDay !== todayDay) return 'scheduled';
+
+  // Find matching attendance record by room_code + today's date
+  const matchingRecord = syncItems.find(item =>
+    item.room_code === slot.room_code &&
+    getSchoolDateKey(new Date(item.check_in_at)) === todayKey
+  );
+
+  // Check active sessions for this room
+  const activeInRoom = activeSessions.find(s => s.room_code === slot.room_code);
+
+  if (matchingRecord) {
+    if (matchingRecord.status === 'completed' && matchingRecord.check_out_at) {
+      return 'attended';
+    }
+    if (matchingRecord.status === 'active') {
+      return 'in_progress';
+    }
+  }
+
+  if (activeInRoom) {
+    return 'in_progress';
+  }
+
+  // For past periods (end_time has passed), mark as not attended
+  const endMinutes = timeToMinutes(slot.end_time);
+  if (!isNaN(endMinutes) && currentTimeMinutes > endMinutes) {
+    return 'not_attended';
+  }
+
+  return 'scheduled';
+}
+
 export default function TeacherTimetablePage() {
   const { slots, periods, loading, refreshing, error, notice, refresh } = useTeacherTimetable();
+  const { profile } = useProfile();
   const touchStartY = useRef<number | null>(null);
   const [selectedDay, setSelectedDay] = useState(() => {
     const d = new Date().getDay();
     return d >= 1 && d <= 5 ? d : 1;
   });
+
+  // Attendance data from Dexie — reactive via polling
+  const [syncItems, setSyncItems] = useState<SyncQueueItem[]>([]);
+  const [activeSessions, setActiveSessions] = useState<ActiveSession[]>([]);
+
+  useEffect(() => {
+    if (!profile) return;
+    const loadAttendance = async () => {
+      const [queue, sessions] = await Promise.all([
+        db.syncQueue.toArray(),
+        db.activeSessions.toArray(),
+      ]);
+      setSyncItems(queue.filter(i => i.teacher_id === profile.id));
+      setActiveSessions(sessions.filter(s => s.teacher_id === profile.id));
+    };
+    loadAttendance();
+    // Poll every 3s to pick up check-in/check-out changes instantly
+    const interval = setInterval(loadAttendance, 3000);
+    // Also listen to custom event dispatched after check-in/check-out
+    const onAttendanceChange = () => void loadAttendance();
+    window.addEventListener('attendance-changed', onAttendanceChange);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('attendance-changed', onAttendanceChange);
+    };
+  }, [profile]);
 
   const handleTouchStart = (event: React.TouchEvent<HTMLElement>) => {
     const scrollTop = window.scrollY || document.documentElement.scrollTop;
@@ -106,6 +160,7 @@ export default function TeacherTimetablePage() {
 
   const todayDay = new Date().getDay();
   const isToday = selectedDay === todayDay;
+  const todayKey = getSchoolDateKey(new Date());
 
   const daySlots = slots
     .filter(s => s.day_of_week === selectedDay)
@@ -114,9 +169,9 @@ export default function TeacherTimetablePage() {
   // Current time for highlighting
   const now = new Date();
   const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const currentTimeMinutes = timeToMinutes(currentTime);
 
   const currentSlot = isToday ? daySlots.find(s => isTimeWithinRange(currentTime, s.start_time, s.end_time)) : null;
-  const currentTimeMinutes = timeToMinutes(currentTime);
   const nextSlot = isToday ? daySlots.find(s => timeToMinutes(s.start_time) > currentTimeMinutes) : null;
   const highlightSlot = currentSlot || nextSlot;
 
@@ -158,14 +213,47 @@ export default function TeacherTimetablePage() {
     return `${formatTime(start)} - ${formatTime(end)}${duration ? ` · ${duration} min` : ''}`;
   };
 
-  // Check if a break row is current
   const isBreakCurrent = (start: string, end: string) => {
     if (!isToday) return false;
     return currentTime >= start && currentTime < end;
   };
 
-  // Find slot for a period number on selected day
   const getSlotForPeriod = (periodNum: number) => daySlots.find(s => s.period_number === periodNum);
+
+  // Status badge config
+  const statusConfig: Record<AttendanceStatus, { label: string; bg: string; text: string; borderL: string; cardBg: string; periodBg: string; periodText: string; roomText: string; icon?: React.ReactNode }> = {
+    attended: {
+      label: 'Attended',
+      bg: 'bg-emerald-100', text: 'text-emerald-700',
+      borderL: 'border-emerald-500', cardBg: 'bg-emerald-50',
+      periodBg: 'bg-emerald-100', periodText: 'text-emerald-700',
+      roomText: 'text-emerald-700',
+      icon: <Check size={12} aria-hidden="true" />,
+    },
+    in_progress: {
+      label: 'In Progress',
+      bg: 'bg-blue-100', text: 'text-blue-700',
+      borderL: 'border-blue-500', cardBg: 'bg-blue-50',
+      periodBg: 'bg-blue-100', periodText: 'text-blue-700',
+      roomText: 'text-blue-700',
+      icon: <CircleDot size={12} aria-hidden="true" />,
+    },
+    not_attended: {
+      label: 'Not Attended',
+      bg: 'bg-red-100', text: 'text-red-700',
+      borderL: 'border-red-400', cardBg: 'bg-red-50',
+      periodBg: 'bg-red-100', periodText: 'text-red-700',
+      roomText: 'text-slate-500',
+      icon: <Minus size={12} aria-hidden="true" />,
+    },
+    scheduled: {
+      label: 'Scheduled',
+      bg: 'bg-slate-100', text: 'text-slate-600',
+      borderL: 'border-slate-300', cardBg: 'bg-white',
+      periodBg: 'bg-slate-100', periodText: 'text-slate-600',
+      roomText: 'text-slate-500',
+    },
+  };
 
   return (
     <div>
@@ -232,15 +320,19 @@ export default function TeacherTimetablePage() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[10px] text-slate-500" aria-label="Timetable legend">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-3 w-[3px] rounded-full bg-emerald-500" />
-              Approved
+              Attended
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
-              Pending / Unassigned
+              <span className="h-3 w-[3px] rounded-full bg-blue-500" />
+              In Progress
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-[3px] rounded-full bg-red-400" />
+              Not Attended
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-slate-300" />
-              Free / Break
+              Scheduled
             </span>
           </div>
           <button
@@ -307,7 +399,6 @@ export default function TeacherTimetablePage() {
             const isCurrent = currentSlot?.period_number === row.period_number;
             const startTime = periodInfo?.start_time || '';
             const endTime = periodInfo?.end_time || '';
-            const approval = slot ? getSlotApproval(slot) : 'unassigned';
 
             if (!slot) {
               // Free period
@@ -333,39 +424,30 @@ export default function TeacherTimetablePage() {
               );
             }
 
-            const isApproved = approval === 'approved';
+            const status = getSlotAttendanceStatus(
+              slot, todayKey, selectedDay, todayDay, currentTimeMinutes,
+              syncItems, activeSessions,
+            );
+            const cfg = statusConfig[status];
+
             return (
               <div
                 key={`period-${row.period_number}`}
-                className={`flex items-center gap-2.5 rounded-xl border border-l-4 px-3 py-2 ${
-                  isApproved
-                    ? 'border-emerald-200 border-l-emerald-500 bg-emerald-50'
-                    : 'border-amber-200 border-l-amber-400 bg-amber-50'
-                } ${isCurrent ? 'ring-1 ring-blue-400' : ''}`}
+                className={`flex items-center gap-2.5 rounded-xl border border-l-4 px-3 py-2 border-slate-200 ${cfg.borderL} ${cfg.cardBg} ${isCurrent ? 'ring-1 ring-blue-400' : ''}`}
               >
-                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
-                  isApproved
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : approval === 'pending'
-                      ? 'bg-amber-100 text-amber-700'
-                      : 'bg-slate-100 text-slate-500'
-                }`}>
+                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${cfg.periodBg} ${cfg.periodText}`}>
                   {row.period_number}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-slate-800">{getAssignedSubject(slot) || 'Unassigned period'}</p>
-                  <p className={`text-xs font-medium ${isApproved ? 'text-emerald-700' : 'text-slate-500'}`}>
+                  <p className={`text-xs font-medium ${cfg.roomText}`}>
                     {getGradeRoomLabel(slot)}
                   </p>
                   <p className="text-[10px] text-slate-500">{formatPeriodTime(slot.start_time || startTime, slot.end_time || endTime)}</p>
                 </div>
-                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${
-                  isApproved
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : 'bg-amber-100 text-amber-700'
-                }`}>
-                  {isApproved && <Check size={12} aria-hidden="true" />}
-                  {isApproved ? 'Approved' : approval === 'pending' ? 'Pending' : 'Unassigned'}
+                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${cfg.bg} ${cfg.text}`}>
+                  {cfg.icon}
+                  {cfg.label}
                 </span>
               </div>
             );
